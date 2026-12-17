@@ -31,7 +31,19 @@ foreach($name in @('ARCHITECTURE.md','RELEASING.md','FORECASTING.md','SYSTEM-MET
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $archive=Join-Path $OutputDirectory "Prism-$version-win-x64.zip"
 if(Test-Path -LiteralPath $archive){throw 'Release archive already exists; choose a new output directory to preserve it.'}
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $archive -CompressionLevel Optimal
+# Windows PowerShell's Compress-Archive stores '\' in entry names, which other unzip tools treat as part of a file name.
+# Write entries with '/' as the ZIP specification requires.
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+$stream=[IO.File]::Open($archive,[IO.FileMode]::CreateNew)
+try{
+    $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create)
+    try{
+        foreach($file in Get-ChildItem -LiteralPath $stage -Recurse -File|Sort-Object FullName){
+            $entryName=$file.FullName.Substring($stage.Length).TrimStart('\').Replace('\','/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$file.FullName,$entryName,[IO.Compression.CompressionLevel]::Optimal)
+        }
+    }finally{$zip.Dispose()}
+}finally{$stream.Dispose()}
 $hash=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText((Join-Path $OutputDirectory 'SHA256SUMS.txt'),"$hash  $([IO.Path]::GetFileName($archive))`n",[Text.UTF8Encoding]::new($false))
 Write-Host "Package: $archive"
