@@ -176,8 +176,13 @@ def collect():
     DATA.mkdir(parents=True, exist_ok=True)
     path = DATA / 'opencode-cli.json'
     deadline = time.monotonic() + 37  # Native worker has an independent 45-second process-tree deadline.
+    # A locked file (antivirus/indexer) can defeat cleanup; never leave an imported credential copy behind.
+    for stale in DATA.glob('opencode-private-*'):
+        try:
+            if stale.is_dir() and time.time() - stale.stat().st_mtime > 120: shutil.rmtree(stale, ignore_errors=True)
+        except OSError: pass
     try:
-        with tempfile.TemporaryDirectory(prefix='opencode-private-', dir=DATA) as temporary:
+        with tempfile.TemporaryDirectory(prefix='opencode-private-', dir=DATA, ignore_cleanup_errors=True) as temporary:
             folder = pathlib.Path(temporary)
             version = run(exe, ['--version'], folder, environment(folder, private=True), deadline, limit=1024)
             if not re.fullmatch(rb'(?:opencode\s+)?v?2\.\d+\.\d+(?:[-+][\w.-]+)?', version.strip()):
@@ -214,8 +219,10 @@ def collect():
             # Never carry a previous balance through a failed check or changed account.
             cache = {'identity': identity, 'retryAt': time.time()+300, 'reading': reading}
             tmp = path.with_name(f'opencode-cli-{os.getpid()}-{time.time_ns()}.tmp')
-            tmp.write_text(json.dumps(cache), encoding='utf-8')
-            tmp.replace(path)
+            try:
+                tmp.write_text(json.dumps(cache), encoding='utf-8')
+                tmp.replace(path)
+            finally: tmp.unlink(missing_ok=True)
             return {**reading, 'scope': scope_id(DATA, 'opencode', identity)}
     except UsageError as exc:
         return {'status': 'Connect' if 'Sign in' in str(exc) else 'Unavailable', 'detail': str(exc)}

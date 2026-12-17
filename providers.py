@@ -108,7 +108,10 @@ def codex_api():
         if scope_before!=scope_after: return {'status':'Unavailable','detail':'Codex sign-in changed during collection. Refresh to read the current account.'}
         return {'status':'Live','source':'Codex account API','at':time.time(),'windows':windows,'scope':scope_after}
     finally:
-        p.terminate()
+        # npm installs resolve to a .cmd shim (cmd -> node -> app-server); end the whole tree.
+        import opencode_cli
+        try: opencode_cli._kill(p)
+        except (OSError, subprocess.SubprocessError): p.kill()
         try: p.wait(timeout=3)
         except subprocess.TimeoutExpired: p.kill(); p.wait()
 

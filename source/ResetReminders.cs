@@ -7,7 +7,7 @@ public sealed record ResetNotice(string Provider,string Window,double Remaining,
 {
     public string LegacyKey=>JsonSerializer.Serialize(new[]{Provider,Window,Reset.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)});
     public string Key=>Scope.Length==64?JsonSerializer.Serialize(new[]{Provider,Scope,string.IsNullOrEmpty(WindowId)?Window:WindowId,Reset.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)}):LegacyKey;
-    public string Message(DateTimeOffset now)=>$"{Provider} · {Window}: resets in {Math.Max(1,Math.Ceiling((Reset-now).TotalMinutes)):0}m · {Remaining:0.#}% left";
+    public string Message(DateTimeOffset now)=>L.F("{0} · {1}: resets in {2:0}m · {3:0.#}% left",Provider,Window,Math.Max(1,Math.Ceiling((Reset-now).TotalMinutes)),Remaining);
 }
 
 public sealed class ResetReminders

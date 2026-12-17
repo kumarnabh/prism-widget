@@ -2,6 +2,7 @@
 import ctypes
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -101,7 +102,13 @@ def cli(*args):
 
 def credential_target():
     # Matches GitHubCredential.Target in WPF. Scope by installation, not global account.
-    return 'Prism/GitHub/' + hashlib.sha256(str(ROOT).upper().encode('utf-8')).hexdigest()[:32]
+    supplied = os.environ.get('PRISM_GITHUB_CREDENTIAL_TARGET', '')
+    if re.fullmatch(r'Prism/GitHub/[0-9a-f]{32}', supplied): return supplied
+    # Use the unresolved path and per-character upper casing like .NET ToUpperInvariant;
+    # Path.resolve() follows junctions/subst drives and str.upper() expands characters such as 'ß'.
+    raw = os.path.dirname(os.path.abspath(__file__)).rstrip('\\/')
+    folded = ''.join(c.upper() if len(c.upper()) == 1 else c for c in raw)
+    return 'Prism/GitHub/' + hashlib.sha256(folded.encode('utf-8')).hexdigest()[:32]
 
 
 def stored_token():
@@ -176,7 +183,7 @@ class Client:
                 if error.code in {403, 404}: raise Failure('permission') from None
                 raise Failure('network') from None
             finally: error.close()
-        except (OSError, urllib.error.URLError, TimeoutError): raise Failure('network') from None
+        except (OSError, urllib.error.URLError, TimeoutError, http.client.HTTPException): raise Failure('network') from None
         except (ValueError, UnicodeError): raise Failure('format') from None
 
     def pages(self, path, key, cap=10000):
@@ -285,6 +292,7 @@ def repository(client, repo, month_start):
 def collect():
     now = time.time()
     path = DATA / 'github-cache.json'
+    previous = fallback = None
     try:
         config = configuration()
         if config is None: return validate({'status': 'Connect', 'message': 'consent'})
@@ -300,6 +308,12 @@ def collect():
                 result = validate(cached.get('reading'), now)
                 if result.get('period') == period or not result.get('at'): return result
             except ValueError: pass
+        # A context-matched reading from this month survives a failed identity call.
+        if context and cached.get('context') == context:
+            try:
+                fallback = validate(cached.get('reading'), now)
+                if fallback.get('period') != period or not fallback.get('at') or fallback.get('status') not in {'Live', 'Stale'}: fallback = None
+            except ValueError: fallback = None
         client = Client(token)
         user_id, login = identity(client)
         scope = scope_id(DATA, 'github', json.dumps([user_id, token, org.lower(), [r.lower() for r in repos]]))
@@ -355,11 +369,12 @@ def collect():
         save(path, {'context': context, 'reading': result, 'retry_at': now + 60})
         return result
     except Failure as error:
-        if error.code in {'network', 'rate'} and 'previous' in locals() and previous:
-            previous['status'] = 'Stale'; previous['message'] = error.code
-            for row in previous['metrics']:
+        prior = previous or fallback
+        if error.code in {'network', 'rate'} and prior:
+            prior['status'] = 'Stale'; prior['message'] = error.code
+            for row in prior['metrics']:
                 if row['state'] == 'Live': row['state'] = 'Stale'
-            result = validate(previous, now)
+            result = validate(prior, now)
             save(path, {'context': context, 'reading': result, 'retry_at': now + error.retry})
             return result
         if error.code in {'auth', 'changed'}: path.unlink(missing_ok=True)

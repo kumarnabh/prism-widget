@@ -7,7 +7,7 @@ namespace Prism;
 
 public sealed partial class Widget
 {
-    readonly HashSet<string> collecting=new();
+    readonly HashSet<string> collecting=new(),failedProviders=new();
     readonly Dictionary<string,CancellationTokenSource> providerRequests=new();
     void CancelProvider(string id){if(providerRequests.TryGetValue(id,out var request))request.Cancel();}
     readonly Dictionary<string,DateTimeOffset> lastSuccess=new();
@@ -73,7 +73,7 @@ public sealed partial class Widget
             var buttons=new WrapPanel{Margin=new Thickness(0,10,0,0)};
             buttons.Children.Add(Button(enabled?"Disable provider":"Enable provider","Enable or disable collection",()=>{
                 var next=preferences.Copy();if(enabled)next.DisabledProviders.Add(id);else{next.DisabledProviders.Remove(id);if(!next.VisibleMetrics.Contains(id))next.VisibleMetrics.Add(id);}
-                try{next.Save(SettingsPath);preferences=next;CancelProvider(id);providerData.Remove(id);latestReadings.Remove(ProviderName(id));schedule.Reset();ApplyMetricPreferences();AdaptLayout();dialog.Close();ShowProviders();}catch(IOException){actionStatus.Text=L.T("Could not save settings. Check folder access.");}catch(UnauthorizedAccessException){actionStatus.Text=L.T("Could not save settings. Check folder access.");}
+                try{next.Save(SettingsPath);preferences=next;CancelProvider(id);providerData.Remove(id);failedProviders.Remove(id);latestReadings.Remove(ProviderName(id));schedule.Reset(id);ApplyMetricPreferences();AdaptLayout();dialog.Close();ShowProviders();}catch(IOException){actionStatus.Text=L.T("Could not save settings. Check folder access.");}catch(UnauthorizedAccessException){actionStatus.Text=L.T("Could not save settings. Check folder access.");}
             }));
             buttons.Children.Add(Button("Connection guide","Connection guide",()=>{dialog.Close();if(id=="openrouter")ShowOpenRouter();else ShowConnection(id,definition.Name);}));
             var refresh=Button("Refresh","Refresh",async()=>{await UpdateProvider(id);if(!dismissed&&!closed){dialog.Close();ShowProviders();}});refresh.IsEnabled=enabled&&!collecting.Contains(id);buttons.Children.Add(refresh);content.Children.Add(buttons);
@@ -90,7 +90,7 @@ public sealed partial class Widget
         var settings=LocalJson.Load<Dictionary<string,bool>>(Path.Combine(Data,"connections.json"))??new();
         var allow=Check(panel,"Allow existing OpenRouter environment sign-in",settings.GetValueOrDefault("allowOpenRouter"));
         var status=Text("",12,Muted);panel.Children.Add(status);
-        panel.Children.Add(Primary(Button("Save","Save",()=>{try{settings["allowOpenRouter"]=allow.IsChecked==true;LocalJson.Save(Path.Combine(Data,"connections.json"),settings);CancelProvider("openrouter");providerData.Remove("openrouter");schedule.Reset();dialog.Close();}catch(IOException){status.Text=L.T("Could not save settings. Check folder access.");}catch(UnauthorizedAccessException){status.Text=L.T("Could not save settings. Check folder access.");}})));
+        panel.Children.Add(Primary(Button("Save","Save",()=>{try{settings["allowOpenRouter"]=allow.IsChecked==true;LocalJson.Save(Path.Combine(Data,"connections.json"),settings);CancelProvider("openrouter");providerData.Remove("openrouter");failedProviders.Remove("openrouter");schedule.Reset("openrouter");dialog.Close();}catch(IOException){status.Text=L.T("Could not save settings. Check folder access.");}catch(UnauthorizedAccessException){status.Text=L.T("Could not save settings. Check folder access.");}})));
         CaptureFeature(dialog,"openrouter");dialog.ShowDialog();
     }
     async Task UpdateProvider(string id)
@@ -104,8 +104,13 @@ public sealed partial class Widget
             providerData[id]=data;var now=DateTimeOffset.UtcNow;var reading=QuotaSnapshot.Read(data,now);
             if(id=="github")RecordGitHub(data,now);
             if(UsageHistory.Fresh(reading,now)&&reading.Captured.HasValue)lastSuccess[id]=reading.Captured.Value;
-            if(!preview&&!selftest&&preferences.HistoryEnabled&&history.Record(id,reading,now))try{history.Save(HistoryPath);}catch(IOException){}catch(UnauthorizedAccessException){}
-        }catch(Exception){if(!closed){providerData.Remove(id);latestReadings.Remove(ProviderName(id));cards[id].MarkOffline();}}
+            failedProviders.Remove(id);
+            if(!preview&&!selftest&&preferences.HistoryEnabled&&history.Record(id,reading,now))QueueHistorySave();
+        }
+        // A deliberate cancel (consent change, disable) already reset this provider's state.
+        catch(OperationCanceledException) when(request.IsCancellationRequested&&!lifetime.IsCancellationRequested){}
+        // Keep the last reading on a transient worker failure: it is marked stale after ten minutes and expired windows drop out.
+        catch(Exception){if(!closed){failedProviders.Add(id);if(!providerData.ContainsKey(id))cards[id].MarkOffline();}}
         finally{
             providerRequests.Remove(id);collecting.Remove(id);busy=collecting.Count>0;
             if(!closed){using var merged=JsonDocument.Parse(JsonSerializer.Serialize(providerData));providers=merged.RootElement.Clone();RefreshForecasts(true);RefreshDisplayedProviders();ReconcileMetricVisibility();AdaptLayout();CheckResetReminders();CheckLowQuota();CheckCapacityAlerts();}

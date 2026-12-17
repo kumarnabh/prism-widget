@@ -1,5 +1,5 @@
 """Automatic account usage. Secrets are never returned, logged, cached or refreshed."""
-import base64, datetime, hashlib, json, os, pathlib, re, sqlite3, time, urllib.error, urllib.request
+import base64, datetime, hashlib, http.client, json, os, pathlib, re, sqlite3, time, urllib.error, urllib.request
 from quota_cache import valid_cache
 from history_scope import scope_id
 
@@ -102,7 +102,7 @@ def get_json(url,headers):
             if exc.code==429:raise UsageError('Usage service rate limited this check. Automatic checks pause for 15 minutes.') from None
             raise UsageError(f'Usage service returned HTTP {exc.code}.') from None
         finally:exc.close()
-    except (urllib.error.URLError,TimeoutError):raise UsageError('Usage service could not be reached. Check your connection.') from None
+    except (urllib.error.URLError,TimeoutError,ConnectionError,http.client.HTTPException):raise UsageError('Usage service could not be reached. Check your connection.') from None
     except (ValueError,TypeError):raise UsageError('Usage service returned an unexpected response.') from None
 
 def cursor_token():

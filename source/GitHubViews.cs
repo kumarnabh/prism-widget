@@ -48,7 +48,7 @@ public sealed partial class Widget
     {
         var reading=GitHubReading.Read(data,now);
         if(reading.Fresh(now))lastSuccess["github"]=reading.At!.Value;
-        if(!preview&&!selftest&&preferences.HistoryEnabled&&githubHistory.Record(reading,now))try{githubHistory.Save(GitHubHistoryPath);}catch(IOException){}catch(UnauthorizedAccessException){}
+        if(!preview&&!selftest&&preferences.HistoryEnabled&&githubHistory.Record(reading,now))QueueGitHubHistorySave();
         CheckGitHubAlerts();
     }
     void CheckGitHubAlerts()
@@ -71,7 +71,7 @@ public sealed partial class Widget
     {
         CancelProvider("github");providerData.Remove("github");lastSuccess.Remove("github");
         string cache=Path.Combine(Data,"github-cache.json");if(File.Exists(cache))File.Delete(cache);
-        schedule.Reset();SyncGitHubTiles();ApplyMetricPreferences();AdaptLayout();
+        failedProviders.Remove("github");schedule.Reset("github");SyncGitHubTiles();ApplyMetricPreferences();AdaptLayout();
     }
     void ShowGitHubConnection()
     {
@@ -104,7 +104,7 @@ public sealed partial class Widget
                 }
                 secret.Clear();var next=preferences.Copy();if(nextConfig.Enabled)next.DisabledProviders.Remove("github");else if(!next.DisabledProviders.Contains("github"))next.DisabledProviders.Add("github");
                 LocalJson.Save(GitHubConnectionPath,nextConfig);githubConnected=nextConfig.Enabled;next.Save(SettingsPath);preferences=next;ResetGitHubAccount();dialog.Close();if(nextConfig.Enabled)await UpdateProvider("github");
-            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidOperationException){secret.Clear();status.Text="Could not save connection. Check the account/repository format and folder access.";}
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidOperationException){secret.Clear();status.Text=e is InvalidOperationException?e.Message:"Could not save connection. Check the account/repository format and folder access.";}
         })));
         panel.Children.Add(Button("Disconnect and remove saved token","Revoke Prism consent and remove this installation's saved token",()=>{
             try{CancelProvider("github");LocalJson.Save(GitHubConnectionPath,new GitHubConnection());githubConnected=false;ResetGitHubAccount();GitHubCredential.Remove(Root);var next=preferences.Copy();if(!next.DisabledProviders.Contains("github"))next.DisabledProviders.Add("github");next.Save(SettingsPath);preferences=next;secret.Clear();ResetGitHubAccount();dialog.Close();}catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidOperationException){status.Text="Could not fully disconnect. Check folder access and Windows Credential Manager.";}
@@ -154,7 +154,7 @@ public sealed partial class Widget
             var points=githubHistory.Samples.Where(s=>s.Scope==reading.Scope&&s.Metric==metricId&&s.At>=now.AddDays(-days).ToUnixTimeSeconds()).OrderBy(s=>s.At).ToArray();chart.Set(points,definition,now.AddDays(-days),now);historyRows.Children.Clear();historyRows.Children.Add(Text(points.Length+" observations · current account / selection only · 30-day local retention",11,Muted));foreach(var point in points.TakeLast(12).Reverse())historyRows.Children.Add(Text(DateTimeOffset.FromUnixTimeSeconds(point.At).LocalDateTime.ToString("g")+" · "+GitHubCatalog.Display(point.Value,point.Unit)+" · UTC month "+point.Period,11,Muted));
         }
         choice.SelectionChanged+=(_,_)=>Update();range.SelectionChanged+=(_,_)=>Update();all.Checked+=(_,_)=>Update();all.Unchecked+=(_,_)=>Update();
-        panel.Children.Add(Button("Clear GitHub history","Delete this installation's local GitHub history",()=>{if(MessageBox.Show(dialog,"Clear local GitHub history? This cannot be undone.","Prism",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;try{var empty=new GitHubHistory();empty.Save(GitHubHistoryPath);githubHistory=empty;Update();}catch(Exception e) when(e is IOException or UnauthorizedAccessException){summary.Text="Could not clear history.";}}));
+        panel.Children.Add(Button("Clear GitHub history","Delete this installation's local GitHub history",()=>{if(MessageBox.Show(dialog,"Clear local GitHub history? This cannot be undone.","Prism",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;try{FlushHistoryWrites();var empty=new GitHubHistory();empty.Save(GitHubHistoryPath);githubHistory=empty;Update();}catch(Exception e) when(e is IOException or UnauthorizedAccessException){summary.Text="Could not clear history.";}}));
         Update();UpdateWhileOpen(dialog,Update);CaptureFeature(dialog,"github-details");dialog.ShowDialog();
     }
 }

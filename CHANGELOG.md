@@ -1,5 +1,33 @@
 # Change log
 
+## 2.4.0 - Faster access, steadier data
+
+Features and UI
+- Global hotkey **Ctrl+Alt+P** shows or hides Prism from anywhere. If another app owns it, Settings says so.
+- Richer tray: the tooltip shows provider percentages and CPU/RAM. Middle-click refreshes. The right-click menu lists every provider with value and reset, plus Show/Hide, Refresh, Keep on top, Capacity, System capacity, History, Free RAM, Connections, Settings and Exit. Tray views open next to the cursor, and the icon is sized for the current DPI.
+- Right-click any provider card or tile for Refresh, Connection, Usage history, Copy details or Hide from dashboard.
+- Usage history: hover a point to read its exact value and time, export CSV (formula-safe, UTF-8), honor the 12/24-hour setting, and browse the last known account while a provider is offline.
+- Reset reminders pause while hovered and open Capacity & resets when clicked.
+- Updates tab: download progress bar, release notes link, SHA-256 of the downloaded file, Show downloaded file, and separate messages for a timed-out check and a stalled download.
+- Cards show "Checking…" while a refresh runs. "Not connected", "Last reported" and the new strings are translated into Hindi, Spanish and French.
+
+Reliability fixes
+- A failed refresh no longer blanks a card that already has data. The last reading stays, marked as failed, and cancelled refreshes stay silent.
+- Changing one provider's connection or interval reschedules only that provider. Before, it restarted every collector.
+- History writes are debounced off the UI thread and flushed on exit. History is now tiered: 5-minute detail for 48 hours, hourly to 30 days, capped at 40,000 entries.
+- A corrupt settings or history file is kept as `.corrupt` instead of being silently overwritten. JSON saves are flushed to disk before the atomic move.
+- Window position is saved when closing, not after the window is gone.
+- Time-zone and clock changes refresh the clocks and countdowns immediately.
+- GitHub: a network failure on the identity call keeps the last reading as Stale instead of Error. The credential target is now always the same in Python and C#, so a stored token is found reliably. Broken HTTP responses are treated as network errors.
+- GitHub forecasts tolerate one delayed refresh, but still need regular sampling and the latest unbroken stretch.
+- Capacity forecasts accept whole-percent steps on slowly used windows instead of calling them irregular.
+- Claude feed: a payload without limits no longer replaces the last good reading. Paths are matched case-insensitively.
+- Codex: the CLI process tree is killed on timeout, so `node` children no longer leak.
+- OpenCode: stale private sign-in folders are cleaned up, and cache writes leave no temp files behind.
+- Claude CLI output is decoded as UTF-8, and worker stderr is drained without failing past 16 KB.
+- An empty history salt left by an interrupted write is repaired. The salt is published atomically.
+- Validate a GitHub token's length and characters before storing it.
+
 ## 2.3.3 - Easier provider setup
 
 - Connect OpenCode installs or verifies the private runtime and opens one-time standalone sign-in; no persistent command window is required.

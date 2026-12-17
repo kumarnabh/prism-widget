@@ -22,6 +22,10 @@ public static class ForecastChecks
         var correction=points.Select((p,i)=>i>=10?p with{Remaining=95}:p);Check(Calculate(correction).RecentRate is null,"upward correction");
         var drop=points.Select((p,i)=>i>=10?p with{Remaining=10}:p);Check(Calculate(drop).RecentRate is null,"abrupt depletion requires new segment");
         var burst=points.Select((p,i)=>p with{Remaining=i<8?80:80-(i-7)*4});Check(Calculate(burst,quota:window with{Remaining=60}).State=="Highly variable usage","variable pace");
+        var slow=Enumerable.Range(0,25).Select(i=>new WindowSample("codex",scope,"session",now.AddMinutes((i-24)*5).ToUnixTimeSeconds(),80-Math.Floor(i/6d),reset)).ToList();
+        Check(Calculate(slow,quota:window with{Remaining=76}).Reliable,"whole-percent steps on slow windows stay stable");
+        var month=Enumerable.Range(0,30*288).Select(i=>new WindowSample("codex",scope,"session",now.AddMinutes(-i*5).ToUnixTimeSeconds(),50,reset)).ToList();
+        var tiered=UsageHistory.CompactSamples(month,now);Check(tiered.Count<=1300&&tiered.Min(p=>p.At)<=now.AddDays(-29).ToUnixTimeSeconds()&&tiered.Count(p=>p.At>=now.AddHours(-48).ToUnixTimeSeconds())>=576,"tiered history keeps 30 days and recent detail");
         var gaps=points.Select((p,i)=>i<10?p with{At=p.At-7200}:p);Check(Calculate(gaps).RecentRate is null,"long gap");
         var unknown=points.Select(p=>p with{Reset=null});Check(Calculate(unknown,quota:window with{Reset=null}).State=="Unknown reset","unknown reset no projection");
         var near=points.Select(p=>p with{Reset=now.AddMinutes(3).ToUnixTimeSeconds()});Check(Calculate(near,quota:window with{Reset=now.AddMinutes(3)}).SafeRate is null,"near-reset suppression");

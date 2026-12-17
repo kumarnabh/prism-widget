@@ -110,7 +110,6 @@ Reset|रीसेट|Reinicio|Réinitialisation
 Settings|सेटिंग्स|Ajustes|Réglages
 Connect this source to see its allowance.|कोटा देखने के लिए इस स्रोत से जुड़ें।|Conecte esta fuente para ver su cuota.|Connectez cette source pour voir son quota.
 No current quota window · waiting for a fresh reading|कोई ताज़ा कोटा नहीं · नई रीडिंग की प्रतीक्षा|Sin cuota actual · esperando datos nuevos|Aucun quota actuel · attente d’un nouveau relevé
-Recent|हाल का|Reciente|Récent
 Close Prism|Prism बंद करें|Cerrar Prism|Fermer Prism
 More controls|और नियंत्रण|Más controles|Autres commandes
 Settings · accounts, clocks and reminders|सेटिंग्स · खाते, घड़ियाँ और अनुस्मारक|Ajustes · cuentas, relojes y avisos|Réglages · comptes, horloges et rappels
@@ -237,6 +236,69 @@ Remind me before reset|रीसेट से पहले याद दिल�
 Only current readings with a known reset time qualify. Prism must be running, either visible or in the system tray.|केवल ज्ञात रीसेट समय वाली ताज़ा रीडिंग योग्य हैं। Prism दिखाई देते हुए या सिस्टम ट्रे में चलता रहना चाहिए।|Solo se usan lecturas actuales con reinicio conocido. Prism debe estar ejecutándose, visible o en la bandeja.|Seuls les relevés actuels avec réinitialisation connue sont utilisés. Prism doit fonctionner, visible ou dans la zone de notification.
 Two places. One glance.|दो जगहें। एक नज़र।|Dos lugares. Un vistazo.|Deux lieux. Un regard.
 Add two clocks alongside your local time. Daylight saving is handled by Windows. Hover a clock for its date and UTC offset.|स्थानीय समय के साथ दो घड़ियाँ जोड़ें। ग्रीष्मकालीन समय Windows सँभालता है। तारीख और UTC अंतर के लिए घड़ी पर माउस रखें।|Añada dos relojes a su hora local. Windows gestiona el horario de verano. Pase el cursor para ver fecha y desfase UTC.|Ajoutez deux horloges à l’heure locale. Windows gère l’heure d’été. Survolez pour voir la date et le décalage UTC.
+{0} · {1}: resets in {2:0}m · {3:0.#}% left|{0} · {1}: {2:0} मिनट में रीसेट · {3:0.#}% शेष|{0} · {1}: se reinicia en {2:0} min · queda {3:0.#}%|{0} · {1} : réinitialisation dans {2:0} min · {3:0.#} % restant
+{0} minutes|{0} मिनट|{0} minutos|{0} minutes
+{0} resets {1}|{0} रीसेट {1}|{0} se reinicia {1}|{0} se réinitialise {1}
++ {0} more windows · hover for details|+ {0} और अवधियाँ · विवरण के लिए माउस रखें|+ {0} períodos más · pase el cursor para ver detalles|+ {0} autres périodes · survolez pour les détails
+Aurora glass|ऑरोरा ग्लास|Cristal aurora|Verre aurore
+Ocean glass|ओशन ग्लास|Cristal océano|Verre océan
+Dusk glass|संध्या ग्लास|Cristal crepúsculo|Verre crépuscule
+Clear glass · no color|पारदर्शी ग्लास · बिना रंग|Cristal claro · sin color|Verre clair · sans couleur
+Glass theme|ग्लास थीम|Tema de cristal|Thème de verre
+Clear glass uses neutral shades throughout the widget. Status remains available in text, tooltips and details.|पारदर्शी ग्लास पूरे विजेट में तटस्थ रंग उपयोग करता है। स्थिति टेक्स्ट, टूलटिप और विवरण में उपलब्ध रहती है।|El cristal claro usa tonos neutros en todo el widget. El estado sigue disponible en texto, información emergente y detalles.|Le verre clair utilise des teintes neutres dans tout le widget. L’état reste visible dans le texte, les infobulles et les détails.
+Feed|फ़ीड|Fuente|Flux
+CLI|CLI|CLI|CLI
+Browser|ब्राउज़र|Navegador|Navigateur
+Error|त्रुटि|Error|Erreur
+Permission|अनुमति नहीं|Sin permiso|Autorisation requise
+Unknown|अज्ञात|Desconocido|Inconnu
+Retry|फिर कोशिश करें|Reintentar|Réessayer
+No access|पहुँच नहीं|Sin acceso|Pas d’accès
+Not connected|जुड़ा नहीं|No conectado|Non connecté
+Last reported|अंतिम रीडिंग|Último dato|Dernier relevé
+REFRESH FAILED|रीफ़्रेश विफल|ERROR AL ACTUALIZAR|ÉCHEC DE L’ACTUALISATION
+Reading unavailable · click to connect|रीडिंग उपलब्ध नहीं · जोड़ने के लिए क्लिक करें|Lectura no disponible · haga clic para conectar|Relevé indisponible · cliquez pour connecter
+Reading the latest allowance…|नवीनतम सीमा पढ़ रहे हैं…|Leyendo la cuota más reciente…|Lecture du dernier quota…
+Checking {0}…|{0} जाँच रहे हैं…|Consultando {0}…|Vérification de {0}…
+Click to manage connection · right-click for actions|कनेक्शन प्रबंधित करने के लिए क्लिक करें · विकल्पों के लिए राइट-क्लिक|Haga clic para gestionar la conexión · clic derecho para acciones|Cliquez pour gérer la connexion · clic droit pour les actions
+Click to set up this connection. No manual numbers needed.|यह कनेक्शन सेट करने के लिए क्लिक करें। कोई संख्या हाथ से नहीं भरनी।|Haga clic para configurar esta conexión. No hace falta introducir cifras.|Cliquez pour configurer cette connexion. Aucune saisie manuelle.
+No current quota window · waiting for a fresh reading|कोई वर्तमान कोटा अवधि नहीं · नई रीडिंग की प्रतीक्षा|Sin período de cuota actual · esperando una lectura nueva|Aucune période de quota actuelle · en attente d’un nouveau relevé
+Click for capacity & resets|क्षमता और रीसेट के लिए क्लिक करें|Haga clic para ver capacidad y reinicios|Cliquez pour la capacité et les réinitialisations
+Dismiss|हटाएँ|Cerrar|Fermer
+Dismiss reset reminder|रीसेट अनुस्मारक हटाएँ|Cerrar aviso de reinicio|Fermer le rappel
+Preview · Quota resets soon|पूर्वावलोकन · कोटा जल्द रीसेट होगा|Vista previa · la cuota se reinicia pronto|Aperçu · le quota se réinitialise bientôt
+Compact / expanded|कॉम्पैक्ट / विस्तृत|Compacto / ampliado|Compact / étendu
+Drag to resize · double-click to fit height|आकार बदलने के लिए खींचें · ऊँचाई फ़िट करने के लिए डबल-क्लिक|Arrastre para cambiar el tamaño · doble clic para ajustar la altura|Faites glisser pour redimensionner · double-clic pour ajuster la hauteur
+Dashboard · 442 × 800|डैशबोर्ड · 442 × 800|Panel · 442 × 800|Tableau · 442 × 800
+Focus · 560 × 220|फ़ोकस · 560 × 220|Enfoque · 560 × 220|Focus · 560 × 220
+Ribbon · 1200 × 120|रिबन · 1200 × 120|Cinta · 1200 × 120|Ruban · 1200 × 120
+Connection guide|कनेक्शन गाइड|Guía de conexión|Guide de connexion
+Connection…|कनेक्शन…|Conexión…|Connexion…
+Choose both timezones.|दोनों समयक्षेत्र चुनें।|Elija ambas zonas horarias.|Choisissez les deux fuseaux horaires.
+Choose two different timezones.|दो अलग समयक्षेत्र चुनें।|Elija dos zonas horarias distintas.|Choisissez deux fuseaux horaires différents.
+First clock label|पहली घड़ी का नाम|Nombre del primer reloj|Nom de la première horloge
+Second clock label|दूसरी घड़ी का नाम|Nombre del segundo reloj|Nom de la deuxième horloge
+Example device|उदाहरण डिवाइस|Dispositivo de ejemplo|Appareil d’exemple
+Refresh {0}|{0} रीफ़्रेश करें|Actualizar {0}|Actualiser {0}
+Copy details|विवरण कॉपी करें|Copiar detalles|Copier les détails
+Hide from dashboard|डैशबोर्ड से छिपाएँ|Ocultar del panel|Masquer du tableau
+Hide Prism|Prism छिपाएँ|Ocultar Prism|Masquer Prism
+Refreshing…|रीफ़्रेश हो रहा है…|Actualizando…|Actualisation…
+Global shortcut Ctrl+Alt+P shows or hides Prism.|वैश्विक शॉर्टकट Ctrl+Alt+P से Prism दिखाएँ या छिपाएँ।|El atajo global Ctrl+Alt+P muestra u oculta Prism.|Le raccourci global Ctrl+Alt+P affiche ou masque Prism.
+Ctrl+Alt+P is used by another app; the global shortcut is off.|Ctrl+Alt+P कोई और ऐप उपयोग कर रहा है; वैश्विक शॉर्टकट बंद है।|Otra aplicación usa Ctrl+Alt+P; el atajo global está desactivado.|Ctrl+Alt+P est utilisé par une autre application ; le raccourci global est désactivé.
+last seen|अंतिम बार देखा|visto por última vez|dernière lecture
+Export CSV…|CSV निर्यात करें…|Exportar CSV…|Exporter en CSV…
+Save the visible samples as a spreadsheet file|दिख रहे नमूने स्प्रेडशीट फ़ाइल में सहेजें|Guardar las muestras visibles como hoja de cálculo|Enregistrer les relevés affichés dans un tableur
+No readings to export.|निर्यात के लिए कोई रीडिंग नहीं।|No hay lecturas para exportar.|Aucun relevé à exporter.
+Exported {0} samples.|{0} नमूने निर्यात किए गए।|Se exportaron {0} muestras.|{0} relevés exportés.
+Could not export the file.|फ़ाइल निर्यात नहीं हो सकी।|No se pudo exportar el archivo.|Impossible d’exporter le fichier.
+Release notes|रिलीज़ नोट्स|Notas de la versión|Notes de version
+Open the release page on GitHub|GitHub पर रिलीज़ पेज खोलें|Abrir la página de la versión en GitHub|Ouvrir la page de version sur GitHub
+Update check timed out. Please try again.|अपडेट जाँच का समय समाप्त। फिर कोशिश करें।|La comprobación tardó demasiado. Inténtelo de nuevo.|La vérification a expiré. Réessayez.
+Downloading… {0:0} of {1:0} MB|डाउनलोड हो रहा है… {1:0} में से {0:0} MB|Descargando… {0:0} de {1:0} MB|Téléchargement… {0:0} sur {1:0} Mo
+Download stalled. Check your connection and try again.|डाउनलोड रुक गया। कनेक्शन जाँचकर फिर कोशिश करें।|La descarga se detuvo. Compruebe la conexión e inténtelo de nuevo.|Le téléchargement est bloqué. Vérifiez la connexion et réessayez.
+Show downloaded file|डाउनलोड की गई फ़ाइल दिखाएँ|Mostrar el archivo descargado|Afficher le fichier téléchargé
+Open the downloads folder and select the verified ZIP|डाउनलोड फ़ोल्डर खोलें और सत्यापित ZIP चुनें|Abrir la carpeta de descargas y seleccionar el ZIP verificado|Ouvrir le dossier des téléchargements et sélectionner le ZIP vérifié
 Show a quiet, 12-second reminder when a quota window is about to reset and more than 10% remains. Each window alerts once per reset, even across restarts.|कोटा रीसेट होने वाला हो और 10% से अधिक शेष हो तो 12 सेकंड का शांत अनुस्मारक दिखाएँ। हर अवधि में एक बार अलर्ट, ऐप पुनः खोलने पर भी।|Muestra un aviso discreto de 12 segundos antes del reinicio si queda más del 10%. Cada período avisa una vez, incluso tras reiniciar la aplicación.|Affiche un rappel discret de 12 secondes avant une réinitialisation s’il reste plus de 10 %. Une alerte par période, même après redémarrage.
 """;
 }

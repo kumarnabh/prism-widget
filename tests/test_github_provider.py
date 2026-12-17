@@ -240,6 +240,18 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(gh.collect()['metrics'],[])
         with patch.object(gh,'token_for',side_effect=gh.Failure('auth')):
             self.assertEqual(gh.collect()['status'],'Connect');self.assertFalse((self.directory/'github-cache.json').exists())
+    def test_identity_network_failure_keeps_last_reading_stale(self):
+        with patch.object(gh.Client,'get',return_value=({'usageItems':[item()]},{})):first=gh.collect()
+        cache=gh.load(self.directory/'github-cache.json');cache['retry_at']=0;gh.save(self.directory/'github-cache.json',cache)
+        with patch.object(gh,'identity',side_effect=gh.Failure('network')):
+            stale=gh.collect()
+        self.assertEqual(stale['status'],'Stale');self.assertEqual(stale['at'],first['at']);self.assertEqual(self.values(stale)['github-spend'],.8)
+        self.assertEqual(gh.load(self.directory/'github-cache.json')['reading']['status'],'Stale')
+    def test_credential_target_prefers_native_value_and_matches_invariant_casing(self):
+        with patch.dict(gh.os.environ,{'PRISM_GITHUB_CREDENTIAL_TARGET':'Prism/GitHub/'+'a'*32}):
+            self.assertEqual(gh.credential_target(),'Prism/GitHub/'+'a'*32)
+        with patch.dict(gh.os.environ,{'PRISM_GITHUB_CREDENTIAL_TARGET':'other/target'}):
+            self.assertRegex(gh.credential_target(),r'^Prism/GitHub/[0-9a-f]{32}$')
     def test_rate_limit_without_previous_reading_backs_off(self):
         with patch.object(gh.Client,'get',side_effect=gh.Failure('rate',900)) as get:
             self.assertEqual(gh.collect()['status'],'Error');gh.collect();self.assertEqual(get.call_count,1)

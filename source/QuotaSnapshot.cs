@@ -38,7 +38,7 @@ public sealed record QuotaSnapshot(string Status,string Source,string Detail,Dat
         if(malformed)windows.Clear();
         string scope=Text("scope");if(scope.Length!=64||!scope.All(Uri.IsHexDigit))scope="";
         string state=Text("status","Unavailable");if(captured is DateTimeOffset capture&&now-capture>TimeSpan.FromMinutes(10)&&state is "Live" or "Recent" or "CLI" or "Browser" or "Feed")state="Stale";
-        return new(state,Text("source"),Text("detail","Connect this source to see its allowance."),captured,windows,scope);
+        return new(state,Text("source"),Text("detail",state=="Connect"?"Click to set up this connection. No manual numbers needed.":"Connect this source to see its allowance."),captured,windows,scope);
     }
     static DateTimeOffset? Timestamp(JsonElement value)
     {

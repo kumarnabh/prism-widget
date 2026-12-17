@@ -113,7 +113,7 @@ public sealed partial class Widget : Window
         WindowStartupLocation=WindowStartupLocation.Manual;
         Left=SystemParameters.WorkArea.Right-Width-24; Top=SystemParameters.WorkArea.Top+24;
         MaxHeight=SystemParameters.WorkArea.Height-24;
-        Build();InitializeFeatures(startInTray);
+        Build();InitializeFeatures(startInTray);InitializeExperience();
         if(!offline)LoadPosition();
         reminderPopup.PlacementTarget=frame;reminderTimer.Tick+=(_,_)=>DismissReminder();
         SizeChanged+=(_,_)=>AdaptLayout();
@@ -126,7 +126,7 @@ public sealed partial class Widget : Window
                 SavePreview(); Close();
             }
         };
-        Closed+=(_,_)=>{closed=true;DismissReminder();trayView?.Close();tray?.Dispose();taskbarPreview?.Dispose();hardware.Dispose(); systemTimer.Stop();providerTimer.Stop(); lifetime.Cancel();if(!preview&&!selftest)SavePosition();};
+        Closed+=(_,_)=>{closed=true;DismissReminder();trayView?.Close();tray?.Dispose();taskbarPreview?.Dispose();hardware.Dispose(); systemTimer.Stop();providerTimer.Stop(); lifetime.Cancel();};
         KeyDown+=async (_,e)=>{
             if(e.Key==Key.F5){await UpdateProviders(true);e.Handled=true;}
             else if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.P){SetPinned(!Topmost);e.Handled=true;}
@@ -465,7 +465,7 @@ public sealed partial class Widget : Window
     void UpdateSystem()
     {
         UpdateClocks();RefreshDisplayedProviders();CheckResetReminders();CheckLowQuota();CheckCapacityAlerts();CheckGitHubAlerts();
-        ReadSystemSnapshot();ReconcileMetricVisibility();if(!metricsOnly&&IsVisible)SyncHardwareTiles();if(metricsOnly&&IsVisible&&WindowState==WindowState.Normal)SyncMetricValues();UpdateTaskbarProgress();taskbarPreview?.Invalidate();
+        ReadSystemSnapshot();ReconcileMetricVisibility();if(!metricsOnly&&IsVisible)SyncHardwareTiles();if(metricsOnly&&IsVisible&&WindowState==WindowState.Normal)SyncMetricValues();UpdateTaskbarProgress();taskbarPreview?.Invalidate();UpdateTrayTip();
         // Values update while hidden/minimized; resize/density work runs on actual layout changes.
         if(IsVisible&&WindowState==WindowState.Normal){cpuGraph.SetSamples(cpuHistory);ramGraph.SetSamples(ramHistory);}
     }
@@ -500,8 +500,13 @@ public sealed partial class Widget : Window
         var title=Text(isPreview?"Preview · Quota resets soon":heading,14);title.Foreground=Brush("#FFE0A1");title.FontWeight=FontWeights.SemiBold;title.VerticalAlignment=VerticalAlignment.Center;Add(header,title,0);
         var dismiss=Button("×",heading=="Quota resets soon"?"Dismiss reset reminder":"Dismiss",DismissReminder);dismiss.Padding=new Thickness(5,2,5,2);Add(header,dismiss,1);content.Children.Add(header);
         foreach(string message in messages.Take(3)){var line=Text(message,12);line.Margin=new Thickness(0,8,0,0);content.Children.Add(line);}
-        if(messages.Count>3){var more=Text($"+ {messages.Count-3} more windows · hover for details",11,Muted);more.Margin=new Thickness(0,8,0,0);content.Children.Add(more);}
+        if(messages.Count>3){var more=Text(L.F("+ {0} more windows · hover for details",messages.Count-3),11,Muted);more.Margin=new Thickness(0,8,0,0);content.Children.Add(more);}
+        if(!isPreview){var open=Text("Click for capacity & resets",10,Muted);open.Margin=new Thickness(0,8,0,0);content.Children.Add(open);}
         var panel=Panel(content,"#F02A344A",14);panel.Width=310;panel.Padding=new Thickness(14);panel.BorderBrush=Brush("#C2E8BD77");panel.ToolTip=string.Join("\n",messages);
+        // Hovering keeps the notice open while it is read; clicking opens the full capacity view.
+        panel.MouseEnter+=(_,_)=>reminderTimer.Stop();panel.MouseLeave+=(_,_)=>{if(reminderPopup.IsOpen)reminderTimer.Start();};
+        if(!isPreview){panel.Cursor=Cursors.Hand;panel.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;DismissReminder();Dispatcher.BeginInvoke(()=>{ShowFromTray();ShowCapacity();});};}
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(panel,System.Windows.Automation.AutomationLiveSetting.Assertive);
         System.Windows.Documents.TextElement.SetFontFamily(panel,FontFamily);
         System.Windows.Automation.AutomationProperties.SetName(panel,(isPreview?"Preview. ":"")+L.T(heading)+". "+string.Join(". ",messages));
         return panel;
@@ -517,7 +522,7 @@ public sealed partial class Widget : Window
         var info=Text("Show a quiet, 12-second reminder when a quota window is about to reset and more than 10% remains. Each window alerts once per reset, even across restarts.",12,Muted);info.Margin=new Thickness(0,12,0,18);stack.Children.Add(info);
         var enabled=new CheckBox{Content=L.T("Enable reset reminders"),IsChecked=resetReminders.Enabled,Foreground=Theme.Solid(Ink),Margin=new Thickness(0,0,0,12)};stack.Children.Add(enabled);
         stack.Children.Add(Text("Remind me before reset",11,Muted));
-        var lead=new ComboBox{ItemsSource=ResetReminders.LeadOptions,SelectedItem=resetReminders.LeadMinutes,ItemStringFormat="{0} minutes",Margin=new Thickness(0,6,0,14),Foreground=Theme.Solid(Ink)};stack.Children.Add(lead);
+        var lead=new ComboBox{ItemsSource=ResetReminders.LeadOptions,SelectedItem=resetReminders.LeadMinutes,ItemStringFormat=L.T("{0} minutes"),Margin=new Thickness(0,6,0,14),Foreground=Theme.Solid(Ink)};stack.Children.Add(lead);
         stack.Children.Add(Text("Only current readings with a known reset time qualify. Prism must be running, either visible or in the system tray.",11,Muted));
         var status=Text("",11,Muted);status.Margin=new Thickness(0,10,0,10);stack.Children.Add(status);
         stack.Children.Add(Button("Preview reminder","Show a sample reminder without changing alert history",()=>ShowReminder(new[]{"Codex · 5-hour: resets in 20m · 42% left"},true)));
@@ -561,8 +566,8 @@ public sealed partial class Widget : Window
         var first=Choice("First clock",clockPreferences.FirstZone,clockPreferences.FirstLabel);var second=Choice("Second clock",clockPreferences.SecondZone,clockPreferences.SecondLabel);
         var note=Text("",11,Muted);note.Margin=new Thickness(0,12,0,12);stack.Children.Add(note);
         var save=Button("Save clocks","Save timezone and display preferences",()=>{
-            if(first.zone.SelectedItem is not TimeZoneInfo a||second.zone.SelectedItem is not TimeZoneInfo b){note.Text="Choose both timezones.";return;}
-            if(enabled.IsChecked==true&&a.Id==b.Id){note.Text="Choose two different timezones.";return;}
+            if(first.zone.SelectedItem is not TimeZoneInfo a||second.zone.SelectedItem is not TimeZoneInfo b){note.Text=L.T("Choose both timezones.");return;}
+            if(enabled.IsChecked==true&&a.Id==b.Id){note.Text=L.T("Choose two different timezones.");return;}
             var next=new ClockPreferences(enabled.IsChecked==true,a.Id,b.Id,WorldClocks.Label(first.label.Text,a.Id),WorldClocks.Label(second.label.Text,b.Id));
             try{next.Save(System.IO.Path.Combine(Data,"clocks.json"));clockPreferences=next;AdaptLayout();dialog.Close();}
             catch(Exception e) when(e is IOException or UnauthorizedAccessException){note.Text="Could not save the clock preferences. Check folder access.";}
@@ -612,8 +617,10 @@ public sealed partial class Widget : Window
         stack.Children.Add(Primary(Button("Save connection preference","Enable or disable automatic authenticated quota reads",async()=>{
             try{
                 var connections=LocalJson.Load<Dictionary<string,bool>>(System.IO.Path.Combine(Data,"connections.json"))??new();connections["allowStoredCredentials"]=consent.IsChecked==true;LocalJson.Save(System.IO.Path.Combine(Data,"connections.json"),connections);
-                foreach(string id in new[]{"cursor","opencode"}){CancelProvider(id);providerData.Remove(id);latestReadings.Remove(ProviderName(id));cards[id].MarkOffline();}
-                schedule.Reset();RefreshDisplayedProviders();ReconcileMetricVisibility();dialog.Close();await UpdateProviders(true);
+                // Only the two providers whose consent changed are re-read; others keep their schedules and caches.
+                var affected=new[]{"cursor","opencode"};
+                foreach(string id in affected){CancelProvider(id);providerData.Remove(id);failedProviders.Remove(id);latestReadings.Remove(ProviderName(id));schedule.Reset(id);}
+                RefreshDisplayedProviders();ReconcileMetricVisibility();dialog.Close();await Task.WhenAll(affected.Where(id=>!preferences.DisabledProviders.Contains(id)).Select(UpdateProvider));
             }catch(IOException){consentStatus.Text=L.T("Could not save settings. Check folder access.");}catch(UnauthorizedAccessException){consentStatus.Text=L.T("Could not save settings. Check folder access.");}
         })));
         var claudeTitle=Text("CLAUDE SUBSCRIPTION",11,Muted);claudeTitle.Margin=new Thickness(0,28,0,9);stack.Children.Add(claudeTitle);
@@ -816,6 +823,7 @@ public sealed partial class Widget : Window
         readonly TextBlock title;
         readonly Border mark;
         bool tileLayout;
+        public static bool Use24Hour=true;
         public ProviderCard(string key,string name,string icon,string color,Action click)
         {
             this.name=name;this.key=key;accent=Brush(color);var stack=new StackPanel();
@@ -823,7 +831,7 @@ public sealed partial class Widget : Window
             title=Text(name,14);title.FontWeight=FontWeights.SemiBold;labels.Children.Add(title);labels.Children.Add(status);Add(row,labels,1);
             value.HorizontalAlignment=HorizontalAlignment.Right;value.Foreground=Brush(color);Add(row,value,2);stack.Children.Add(row);readout.Visibility=Visibility.Collapsed;stack.Children.Add(readout);
             bar=Bar(color);stack.Children.Add(bar);detail.Margin=new Thickness(0,6,0,0);stack.Children.Add(detail);
-            Element=Panel(stack,"#75263853",14);Element.Padding=new Thickness(13,11,13,11);Element.Margin=new Thickness(0,0,8,8);Element.Cursor=Cursors.Hand;Element.ToolTip="Click to manage "+name+" connection";
+            Element=Panel(stack,"#75263853",14);Element.Padding=new Thickness(13,11,13,11);Element.Margin=new Thickness(0,0,8,8);Element.Cursor=Cursors.Hand;Element.ToolTip=L.T("Click to manage connection · right-click for actions");
             Element.MouseLeftButtonUp+=(_,_)=>click();var edge=Element.BorderBrush;Element.MouseEnter+=(_,_)=>Element.BorderBrush=Theme.Adapt(accent);Element.MouseLeave+=(_,_)=>Element.BorderBrush=Theme.Adapt(edge);
             Element.Focusable=true;Element.KeyDown+=(_,e)=>{if(e.Key==Key.Enter||e.Key==Key.Space)click();};System.Windows.Automation.AutomationProperties.SetName(Element,name+" connection");
         }
@@ -859,11 +867,14 @@ public sealed partial class Widget : Window
             detail.Margin=new Thickness(0,tight?3:6,0,0);
             bar.Margin=new Thickness(0,tight?4:9,0,0);
         }
-        public void MarkOffline(){Remaining=null;missing="Unavailable";bar.Value=0;Health="error";Element.Opacity=1;status.Text="REFRESH FAILED";bar.Opacity=.3;detail.Text="Reading unavailable · click to connect";value.Text=QuotaDisplay.Missing(missing);Element.ToolTip=$"{name} · {status.Text}\n{detail.Text}";}
+        public void MarkOffline(){Remaining=null;missing="Unavailable";bar.Value=0;Health="error";Element.Opacity=1;status.Text=L.T("REFRESH FAILED");status.Foreground=Brush("#DEA1A5");bar.Opacity=.3;detail.Text=L.T("Reading unavailable · click to connect");value.Text=QuotaDisplay.Missing(missing);Element.ToolTip=$"{name} · {status.Text}\n{detail.Text}";System.Windows.Automation.AutomationProperties.SetName(Element,$"{name} · {value.Text} · {status.Text}");}
+        // No reading yet is not a failure: show a neutral waiting state until the first collection finishes.
+        public void MarkWaiting(bool checking){Remaining=null;missing="Waiting";bar.Value=0;bar.Opacity=.15;Health="unknown";Element.Opacity=1;status.Text=L.T(checking?"Checking…":"WAITING");status.Foreground=Theme.Solid(Muted);detail.Text=L.T(checking?"Reading the latest allowance…":"Connecting…");value.Text=QuotaDisplay.Missing(missing);value.Foreground=accent;Element.ToolTip=$"{name} · {status.Text}\n{detail.Text}";System.Windows.Automation.AutomationProperties.SetName(Element,$"{name} · {status.Text}");}
+        public void SetChecking(bool checking){if(checking&&Health!="unknown"&&!status.Text.StartsWith(L.T("Checking…"),StringComparison.Ordinal))status.Text=L.T("Checking…")+" · "+status.Text;}
         public void Update(JsonElement data)
         {
             var now=DateTimeOffset.UtcNow;var reading=QuotaSnapshot.Read(data,now);
-            Remaining=reading.DashboardRemaining(key);var state=reading.Status;missing=state;status.Text=L.T(state);
+            Remaining=reading.DashboardRemaining(key);var state=reading.Status;missing=state;status.Text=L.T(state=="Connect"?"Not connected":state);
             if(reading.Captured is DateTimeOffset at){double seconds=Math.Max(0,(now-at).TotalSeconds);status.Text+=" · "+(seconds<60?L.T("just now"):seconds<3600?L.F("{0:0}m ago",seconds/60):L.F("{0:0}h ago",seconds/3600));}
             bar.Value=Remaining??0;bar.Opacity=Remaining.HasValue?1:.15;
             if(Remaining is double remaining){
@@ -873,13 +884,13 @@ public sealed partial class Widget : Window
                 detail.Text=string.Join(" · ",parts);
             }else{value.Text=QuotaDisplay.Missing(missing);detail.Text=key=="cursor"&&reading.Windows.Count>0?L.T("Cursor models quota unavailable.")+" "+string.Join(" · ",reading.Windows.Select(w=>$"{w.Label} {w.Remaining:0.#}%")):L.T(reading.Windows.Count==0&&data.ValueKind==JsonValueKind.Object&&data.TryGetProperty("windows",out var reported)&&reported.ValueKind==JsonValueKind.Array&&reported.GetArrayLength()>0?"No current quota window · waiting for a fresh reading":reading.Detail);}
             Health=Remaining.HasValue?(state.Contains("Stale",StringComparison.OrdinalIgnoreCase)?"stale":"ready"):(state=="Connect"||state=="Waiting"?"unknown":"error");
-            if(Health=="stale"){bar.Opacity=.4;detail.Text="Last reported · "+detail.Text;}
+            if(Health=="stale"){bar.Opacity=.4;detail.Text=L.T("Last reported")+" · "+detail.Text;}
             var capacityColor=Remaining<=10?Brush("#F0A29A"):Remaining<=25?Brush("#E8C083"):accent;
             value.Foreground=bar.Foreground=capacityColor;
             Element.Opacity=1;
             status.Foreground=Health=="stale"?Brush("#E8B96D"):Health=="error"?Brush("#DEA1A5"):Theme.Solid(Muted);
-            var resetDetails=reading.Windows.Where(w=>w.Reset.HasValue).Select(w=>$"{w.Label} resets {w.Reset!.Value.LocalDateTime:ddd, MMM d HH:mm}");
-            Element.ToolTip=$"{name} · {reading.Source}\n{status.Text}\n{detail.Text}\n"+string.Join("\n",resetDetails)+"\nClick to manage connection";
+            var resetDetails=reading.Windows.Where(w=>w.Reset.HasValue).Select(w=>L.F("{0} resets {1}",w.Label,w.Reset!.Value.LocalDateTime.ToString("ddd, MMM d "+(Use24Hour?"HH:mm":"h:mm tt"),System.Globalization.CultureInfo.CurrentCulture)));
+            Element.ToolTip=$"{name} · {reading.Source}\n{status.Text}\n{detail.Text}\n"+string.Join("\n",resetDetails)+"\n"+L.T("Click to manage connection · right-click for actions");
             System.Windows.Automation.AutomationProperties.SetName(Element,$"{name} · {value.Text} · {status.Text}");
         }
     }

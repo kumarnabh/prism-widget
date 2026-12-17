@@ -1,15 +1,27 @@
 """Installation-local opaque scopes. Never return account identifiers or credentials."""
 import hashlib, hmac, os, pathlib
 
+def _salt(path):
+    # Publish the salt atomically: concurrent first-run workers must never read a partial file.
+    if not path.exists():
+        temporary=path.with_name(f'history-scope.{os.getpid()}.{os.urandom(4).hex()}.tmp')
+        try:
+            temporary.write_bytes(os.urandom(32))
+            try: os.link(temporary,path)
+            except FileExistsError: pass
+        finally: temporary.unlink(missing_ok=True)
+    with path.open('rb') as source: return source.read(33)
+
 def scope_id(directory, provider, identity):
     if not identity: return ''
     try:
         directory=pathlib.Path(directory);directory.mkdir(exist_ok=True)
         path=directory/'history-scope.keydata'
-        try:
-            with path.open('xb') as output: output.write(os.urandom(32))
-        except FileExistsError: pass
-        with path.open('rb') as source: salt=source.read(33)
+        salt=_salt(path)
+        if not salt:
+            # An empty file is left by a crash during the older non-atomic write; replace it once.
+            # Any other malformed salt still fails closed.
+            path.unlink(missing_ok=True);salt=_salt(path)
         if len(salt)!=32: return ''
         raw=identity.encode() if isinstance(identity,str) else identity
         return hmac.new(salt,provider.encode()+b'\0'+raw,hashlib.sha256).hexdigest()

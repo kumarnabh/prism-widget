@@ -58,22 +58,33 @@ public static class LocalJson
     public static T? Load<T>(string path,int maxBytes=8_000_000)
     {
         try{if(!File.Exists(path)||new FileInfo(path).Length>maxBytes)return default;return JsonSerializer.Deserialize<T>(File.ReadAllText(path));}
-        catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException or ArgumentException){return default;}
+        catch(JsonException){Preserve(path);return default;}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){return default;}
     }
+    // Keep one copy of an unreadable file before defaults overwrite it, so settings/history can be recovered by hand.
+    static void Preserve(string path){try{string copy=path+".corrupt";if(!File.Exists(copy))File.Copy(path,copy);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}}
     public static void Save<T>(string path,T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try{File.WriteAllText(temp,JsonSerializer.Serialize(value));File.Move(temp,path,true);}finally{if(File.Exists(temp))File.Delete(temp);}
+        try{
+            // Flush to disk before the rename: after a power loss the rename can otherwise survive without the contents.
+            using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){JsonSerializer.Serialize(output,value);output.Flush(true);}
+            File.Move(temp,path,true);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
     }
 }
 
 public sealed class ProviderSchedule
 {
-    readonly Dictionary<string,DateTimeOffset> next=new();
+    readonly Dictionary<string,DateTimeOffset> next=new(),last=new();
     public string[] Due(DateTimeOffset now,bool force=false)=>WidgetPreferences.ProviderIds.Where(id=>force||!next.TryGetValue(id,out var at)||at<=now).ToArray();
-    public void Mark(IEnumerable<string> ids,DateTimeOffset now,WidgetPreferences settings){foreach(var id in ids)next[id]=now.AddSeconds(settings.RefreshSeconds[id]);}
+    public void Mark(IEnumerable<string> ids,DateTimeOffset now,WidgetPreferences settings){foreach(var id in ids){last[id]=now;next[id]=now.AddSeconds(settings.RefreshSeconds[id]);}}
     public int Remaining(string id,DateTimeOffset now)=>next.TryGetValue(id,out var at)?Math.Max(0,(int)Math.Ceiling((at-now).TotalSeconds)):0;
     public void Reset()=>next.Clear();
+    /// <summary>Make one provider due on the next tick without relaunching every other worker.</summary>
+    public void Reset(string id)=>next.Remove(id);
+    /// <summary>Apply changed intervals relative to each provider's last start; unchanged providers keep their schedule.</summary>
+    public void Apply(WidgetPreferences settings){foreach(var (id,at) in last)if(settings.RefreshSeconds.TryGetValue(id,out int seconds))next[id]=at.AddSeconds(seconds);}
 }
 
 public sealed record LayoutProfile(string Name,double Width,double Height,bool Compact,bool Pinned,double Opacity,List<string> Order,List<string> Visible,ClockPreferences Clocks,List<string>? GitHubDetailsOnly=null,string GlassTheme="aurora");
