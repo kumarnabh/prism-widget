@@ -202,6 +202,7 @@ just now|अभी|ahora|à l’instant
 Resets in {0}d|{0} दिन में रीसेट|Reinicio en {0} d|Réinitialisation dans {0} j
 Resets in {0}h|{0} घंटे में रीसेट|Reinicio en {0} h|Réinitialisation dans {0} h
 Resets in {0}m|{0} मिनट में रीसेट|Reinicio en {0} min|Réinitialisation dans {0} min
+Resets in {0}|{0} में रीसेट|Reinicio en {0}|Réinitialisation dans {0}
 Show two additional timezone clocks|दो अतिरिक्त समयक्षेत्र घड़ियाँ दिखाएँ|Mostrar dos relojes adicionales|Afficher deux horloges supplémentaires
 Save clocks|घड़ियाँ सहेजें|Guardar relojes|Enregistrer les horloges
 Enable reset reminders|रीसेट अनुस्मारक सक्षम करें|Activar avisos de reinicio|Activer les rappels
@@ -264,6 +265,13 @@ Click to manage connection · right-click for actions|कनेक्शन प�
 Click to set up this connection. No manual numbers needed.|यह कनेक्शन सेट करने के लिए क्लिक करें। कोई संख्या हाथ से नहीं भरनी।|Haga clic para configurar esta conexión. No hace falta introducir cifras.|Cliquez pour configurer cette connexion. Aucune saisie manuelle.
 No current quota window · waiting for a fresh reading|कोई वर्तमान कोटा अवधि नहीं · नई रीडिंग की प्रतीक्षा|Sin período de cuota actual · esperando una lectura nueva|Aucune période de quota actuelle · en attente d’un nouveau relevé
 Click for capacity & resets|क्षमता और रीसेट के लिए क्लिक करें|Haga clic para ver capacidad y reinicios|Cliquez pour la capacité et les réinitialisations
+Snooze {0} min|{0} मिनट बाद याद दिलाएँ|Posponer {0} min|Reporter de {0} min
+Remind me again shortly|थोड़ी देर में फिर याद दिलाएँ|Recordármelo de nuevo en breve|Me le rappeler bientôt
+Check for updates daily|रोज़ अपडेट जाँचें|Buscar actualizaciones a diario|Rechercher les mises à jour chaque jour
+Once a day, ask GitHub for the latest release and show a notice when a newer version exists. Nothing is downloaded automatically.|दिन में एक बार GitHub से नवीनतम रिलीज़ पूछें और नया संस्करण होने पर सूचना दिखाएँ। कुछ भी अपने-आप डाउनलोड नहीं होता।|Una vez al día, consulta en GitHub la última versión y muestra un aviso si hay una más reciente. No se descarga nada automáticamente.|Une fois par jour, interroge GitHub sur la dernière version et affiche un avis si une version plus récente existe. Rien n'est téléchargé automatiquement.
+Prism update available|Prism अपडेट उपलब्ध|Actualización de Prism disponible|Mise à jour de Prism disponible
+Prism {0} is available. Settings → Updates downloads and verifies it.|Prism {0} उपलब्ध है। सेटिंग्स → अपडेट इसे डाउनलोड और सत्यापित करता है।|Prism {0} está disponible. Ajustes → Actualizaciones la descarga y verifica.|Prism {0} est disponible. Paramètres → Mises à jour la télécharge et la vérifie.
+Click for release notes|रिलीज़ नोट्स के लिए क्लिक करें|Haga clic para ver las notas de la versión|Cliquez pour les notes de version
 Dismiss|हटाएँ|Cerrar|Fermer
 Dismiss reset reminder|रीसेट अनुस्मारक हटाएँ|Cerrar aviso de reinicio|Fermer le rappel
 Preview · Quota resets soon|पूर्वावलोकन · कोटा जल्द रीसेट होगा|Vista previa · la cuota se reinicia pronto|Aperçu · le quota se réinitialise bientôt

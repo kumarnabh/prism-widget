@@ -486,26 +486,37 @@ public sealed partial class Widget : Window
     void CheckResetReminders()
     {
         if(preview||selftest||closed||(!IsVisible&&tray is null)||!resetReminders.Enabled||reminderPopup.IsOpen)return;
-        var now=DateTimeOffset.UtcNow;var notices=resetReminders.Unseen(ResetReminders.Due(latestReadings,now,resetReminders.LeadMinutes));
+        var now=DateTimeOffset.UtcNow;var notices=resetReminders.Unseen(ResetReminders.Due(latestReadings,now,resetReminders.LeadMinutes),now);
         if(notices.Count==0)return;
         var messages=notices.Select(n=>n.Message(now)).ToArray();
+        shownNotices=notices;
         if(!DeliverNotice("Quota resets soon",messages))return;
-        resetReminders.Mark(notices,now);
-        try{resetReminders.Save(System.IO.Path.Combine(Data,"reset-reminders.json"));}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+        resetReminders.Mark(notices,now);SaveReminders();
     }
+    IReadOnlyList<ResetNotice> shownNotices=Array.Empty<ResetNotice>();
+    void SaveReminders(){try{resetReminders.Save(System.IO.Path.Combine(Data,"reset-reminders.json"));}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}}
+    void SnoozeReminder(){var now=DateTimeOffset.UtcNow;resetReminders.Snooze(shownNotices,now);SaveReminders();DismissReminder();}
     void DismissReminder(){reminderTimer.Stop();reminderPopup.IsOpen=false;}
-    Border ReminderContent(IReadOnlyList<string> messages,bool isPreview,string heading="Quota resets soon")
+    Border ReminderContent(IReadOnlyList<string> messages,bool isPreview,string heading="Quota resets soon",Action? open=null,string openHint="Click for capacity & resets")
     {
         var content=new StackPanel();var header=Columns(-1,30);
         var title=Text(isPreview?"Preview · Quota resets soon":heading,14);title.Foreground=Brush("#FFE0A1");title.FontWeight=FontWeights.SemiBold;title.VerticalAlignment=VerticalAlignment.Center;Add(header,title,0);
         var dismiss=Button("×",heading=="Quota resets soon"?"Dismiss reset reminder":"Dismiss",DismissReminder);dismiss.Padding=new Thickness(5,2,5,2);Add(header,dismiss,1);content.Children.Add(header);
         foreach(string message in messages.Take(3)){var line=Text(message,12);line.Margin=new Thickness(0,8,0,0);content.Children.Add(line);}
         if(messages.Count>3){var more=Text(L.F("+ {0} more windows · hover for details",messages.Count-3),11,Muted);more.Margin=new Thickness(0,8,0,0);content.Children.Add(more);}
-        if(!isPreview){var open=Text("Click for capacity & resets",10,Muted);open.Margin=new Thickness(0,8,0,0);content.Children.Add(open);}
+        if(!isPreview){
+            var footer=Columns(-1);footer.ColumnDefinitions.Add(new(){Width=GridLength.Auto});var hint=Text(openHint,10,Muted);hint.VerticalAlignment=VerticalAlignment.Center;hint.TextWrapping=TextWrapping.Wrap;Add(footer,hint,0);
+            if(heading=="Quota resets soon"&&shownNotices.Any(n=>ResetReminders.CanSnooze(n,DateTimeOffset.UtcNow))){
+                var snooze=Button(L.F("Snooze {0} min",ResetReminders.SnoozeMinutes),"Remind me again shortly",SnoozeReminder);snooze.Padding=new Thickness(8,2,8,2);snooze.FontSize=11;snooze.Margin=new Thickness(8,0,0,0);
+                // Like the dismiss button, the button handles its own mouse-up, so the panel's open-capacity click does not fire.
+                Add(footer,snooze,1);
+            }
+            footer.Margin=new Thickness(0,8,0,0);content.Children.Add(footer);
+        }
         var panel=Panel(content,"#F02A344A",14);panel.Width=310;panel.Padding=new Thickness(14);panel.BorderBrush=Brush("#C2E8BD77");panel.ToolTip=string.Join("\n",messages);
         // Hovering keeps the notice open while it is read; clicking opens the full capacity view.
         panel.MouseEnter+=(_,_)=>reminderTimer.Stop();panel.MouseLeave+=(_,_)=>{if(reminderPopup.IsOpen)reminderTimer.Start();};
-        if(!isPreview){panel.Cursor=Cursors.Hand;panel.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;DismissReminder();Dispatcher.BeginInvoke(()=>{ShowFromTray();ShowCapacity();});};}
+        if(!isPreview){panel.Cursor=Cursors.Hand;panel.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;DismissReminder();Dispatcher.BeginInvoke(open??(()=>{ShowFromTray();ShowCapacity();}));};}
         System.Windows.Automation.AutomationProperties.SetLiveSetting(panel,System.Windows.Automation.AutomationLiveSetting.Assertive);
         System.Windows.Documents.TextElement.SetFontFamily(panel,FontFamily);
         System.Windows.Automation.AutomationProperties.SetName(panel,(isPreview?"Preview. ":"")+L.T(heading)+". "+string.Join(". ",messages));

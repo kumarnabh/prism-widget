@@ -34,11 +34,53 @@ public sealed partial class Widget
 
     const int HotkeyId=0x5052;bool hotkeyRegistered;
     public bool HotkeyAvailable=>hotkeyRegistered;
+    /// <summary>Persisted state of the opt-in daily release check.</summary>
+    public sealed class UpdateCheckState
+    {
+        public long CheckedAt {get;set;}
+        public string Notified {get;set;}="";
+        /// <summary>Whether a daily check is due; a failed check retries after three hours instead of a full day.</summary>
+        public bool Due(DateTimeOffset now)=>CheckedAt>now.ToUnixTimeSeconds()||now.ToUnixTimeSeconds()-CheckedAt>=86_400;
+        public void Failed(DateTimeOffset now)=>CheckedAt=now.ToUnixTimeSeconds()-86_400+3*3600;
+        public static bool Verify()
+        {
+            var now=new DateTimeOffset(2026,12,1,12,0,0,TimeSpan.Zero);var state=new UpdateCheckState();
+            bool ok=state.Due(now);state.CheckedAt=now.ToUnixTimeSeconds();ok&=!state.Due(now.AddHours(23))&&state.Due(now.AddHours(24));
+            state.Failed(now);ok&=!state.Due(now.AddHours(2))&&state.Due(now.AddHours(3));
+            state.CheckedAt=now.AddDays(5).ToUnixTimeSeconds();ok&=state.Due(now); // A clock moved backwards must not block checks for days.
+            return ok;
+        }
+    }
+    System.Windows.Threading.DispatcherTimer? updateTimer;bool updateChecking;
+    void InitializeUpdateChecks()
+    {
+        // Hourly tick; the persisted state limits real GitHub requests to one a day while the user has opted in.
+        updateTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromHours(1)};updateTimer.Tick+=async(_,_)=>await CheckForUpdatesInBackground();updateTimer.Start();
+        var first=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMinutes(2)};first.Tick+=async(_,_)=>{first.Stop();await CheckForUpdatesInBackground();};first.Start();
+    }
+    async Task CheckForUpdatesInBackground()
+    {
+        if(!preferences.AutoUpdateCheck||updateChecking||closed)return;
+        string path=System.IO.Path.Combine(Data,"update-check.json");var state=LocalJson.Load<UpdateCheckState>(path)??new();var now=DateTimeOffset.UtcNow;
+        if(!state.Due(now))return;
+        updateChecking=true;
+        try{
+            using var client=new ReleaseUpdates();var release=await client.Check(CancellationToken.None);state.CheckedAt=now.ToUnixTimeSeconds();
+            var current=typeof(Widget).Assembly.GetName().Version!;
+            if(!closed&&release.Version>new Version(current.Major,current.Minor,current.Build)&&state.Notified!=release.Version.ToString()
+               &&DeliverNotice("Prism update available",new[]{L.F("Prism {0} is available. Settings → Updates downloads and verifies it.",release.Version)},()=>OpenUrl(release.Page.AbsoluteUri),"Click for release notes"))
+                state.Notified=release.Version.ToString();
+        }
+        catch(Exception e) when(e is System.Net.Http.HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException){state.Failed(now);}
+        finally{updateChecking=false;}
+        try{LocalJson.Save(path,state);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+    }
     void InitializeExperience()
     {
         ProviderCard.Use24Hour=preferences.Use24Hour;
         foreach(var (id,card) in cards){AttachProviderMenu(card.Element,id);if(metricTiles.TryGetValue(id,out var tile))AttachProviderMenu(tile.Element,id);}
         if(preview||selftest)return;
+        InitializeUpdateChecks();
         SourceInitialized+=(_,_)=>{
             var handle=new WindowInteropHelper(this).Handle;
             // Ctrl+Alt+P shows or hides Prism from anywhere. If another app owns it, Prism keeps working without it.
