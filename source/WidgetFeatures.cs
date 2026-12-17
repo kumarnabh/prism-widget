@@ -165,7 +165,8 @@ public sealed partial class Widget
         StackPanel Tab(string name){var panel=new StackPanel{Margin=new Thickness(16)};tabs.Items.Add(new TabItem{Header=L.T(name),Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});return panel;}
         var general=Tab("General");
         var trayCheck=Check(general,"Enable system tray",preferences.TrayEnabled);var startup=Check(general,"Start with Windows",StartupRegistration.Enabled);var snap=Check(general,"Snap to screen edges",preferences.SnapEdges);var hours=Check(general,"Use 24-hour time",preferences.Use24Hour);
-        var minimizeCheck=Check(general,"Minimize to tray",preferences.MinimizeToTray);general.Children.Add(Button("Minimize to taskbar","Minimize to taskbar",()=>{dialog.Close();MinimizeToTaskbar();}));general.Children.Add(Button("Taskbar ribbon","Taskbar ribbon",()=>{dialog.Close();DockRibbon();}));
+        var minimizeCheck=Check(general,"Minimize to tray",preferences.MinimizeToTray);// Keep the two taskbar actions on one wrapping row, clearly separated from the fields below.
+        var taskbarActions=new WrapPanel{Margin=new Thickness(-3,4,0,12)};taskbarActions.Children.Add(Button("Minimize to taskbar","Minimize to taskbar",()=>{dialog.Close();MinimizeToTaskbar();}));taskbarActions.Children.Add(Button("Taskbar ribbon","Taskbar ribbon",()=>{dialog.Close();DockRibbon();}));general.Children.Add(taskbarActions);
         var taskbarIds=new[]{"none","cpu","ram","gpu","battery"}.Concat(WidgetPreferences.ProviderIds.Where(id=>id!="github")).ToArray();var taskbarNames=taskbarIds.Select(id=>L.T(id=="none"?"None":MetricName(id))).ToArray();var taskbarChoice=Choose(general,"Taskbar bar metric",taskbarNames,taskbarNames[Array.IndexOf(taskbarIds,preferences.TaskbarMetric)]);
         var languageNames=new[]{"English","हिन्दी","Español","Français"};var languageIds=new[]{"en","hi","es","fr"};var language=Choose(general,"Language",languageNames,languageNames[Array.IndexOf(languageIds,preferences.Language)]);
         var themeNames=Theme.Names.Select(L.T).ToArray();var glassTheme=Choose(general,"Glass theme",themeNames,themeNames[Array.IndexOf(Theme.Ids,preferences.GlassTheme)]);
@@ -190,13 +191,13 @@ public sealed partial class Widget
         alerts.Children.Add(Text("Each low-quota window alerts once until it recovers or resets. Background alerts use Windows notifications; your notification settings may suppress them.",12,Muted));
         alerts.Children.Add(Button("Reset reminders…","Reset reminders…",()=>{dialog.Close();ShowResetReminders();}));
         var forecastCheck=Check(alerts,"Show capacity estimates",preferences.ForecastEnabled);var capacityCheck=Check(alerts,"Enable predictive alerts",preferences.CapacityAlerts);var historyCheck=Check(alerts,"Save local quota history",preferences.HistoryEnabled);alerts.Children.Add(Text("History stores quota windows and opaque account scopes locally for 30 days. Disabling recording preserves saved history.",11,Muted));alerts.Children.Add(Button("Usage history","Usage history",()=>{dialog.Close();ShowHistory();}));
-        BuildProfileSettings(Tab("Profiles"),dialog);BuildUpdateSettings(Tab("Updates"),dialog);
+        BuildProfileSettings(Tab("Profiles"),dialog);var autoUpdate=BuildUpdateSettings(Tab("Updates"),dialog);
         var status=Text("",11,Muted);DockPanel.SetDock(status,Dock.Bottom);shell.Children.Insert(1,status);
         var cancel=Button("Cancel","Cancel",dialog.Close);cancel.Padding=new Thickness(16,7,16,7);saveBar.Children.Add(cancel);
         var saveSettings=Primary(Button("Save","Save",()=>{
             var next=preferences.Copy();next.TrayEnabled=trayCheck.IsChecked==true||startup.IsChecked==true;next.SnapEdges=snap.IsChecked==true;next.Use24Hour=hours.IsChecked==true;next.Language=languageIds[Math.Max(0,language.SelectedIndex)];next.Opacity=opacity.Value;
             next.ForecastEnabled=forecastCheck.IsChecked==true;next.CapacityAlerts=capacityCheck.IsChecked==true;next.LowQuotaEnabled=low.IsChecked==true;next.LowQuotaThreshold=threshold.SelectedItem is int value?value:20;next.HistoryEnabled=historyCheck.IsChecked==true;next.MetricOrder=ordered.ToList();next.VisibleMetrics=ordered.Where(enabled.Contains).ToList();
-            next.ActiveProvidersOnly=activeOnly.IsChecked==true;next.MinimizeToTray=minimizeCheck.IsChecked==true;
+            next.ActiveProvidersOnly=activeOnly.IsChecked==true;next.MinimizeToTray=minimizeCheck.IsChecked==true;next.AutoUpdateCheck=autoUpdate.IsChecked==true;
             next.TaskbarMetric=taskbarIds[Math.Max(0,taskbarChoice.SelectedIndex)];next.GlassTheme=Theme.Ids[Math.Max(0,glassTheme.SelectedIndex)];
             foreach(var (id,box) in rateBoxes)next.RefreshSeconds[id]=box.SelectedItem is int seconds?seconds:(id=="codex"?60:300);
             try{
@@ -241,10 +242,11 @@ public sealed partial class Widget
         try{profile.Clocks.Save(System.IO.Path.Combine(Data,"clocks.json"));}catch{preferences.Save(SettingsPath);throw;}
         preferences=next;Theme.Select(next.GlassTheme);clockPreferences=profile.Clocks;Opacity=next.Opacity;ApplyMetricPreferences();SetPinned(profile.Pinned);ApplyPreset(profile.Width,profile.Height);compact=profile.Compact;AdaptLayout();SavePosition();
     }
-    void BuildUpdateSettings(StackPanel panel,Window owner)
+    CheckBox BuildUpdateSettings(StackPanel panel,Window owner)
     {
         panel.Children.Add(Text("Prism "+typeof(Widget).Assembly.GetName().Version?.ToString(3),23));
         panel.Children.Add(Text("Checks contact GitHub only when requested. ZIPs are verified against the published SHA-256 checksum. Binaries remain unsigned; downloads never install or replace files automatically.",12,Muted));
+        var automatic=Check(panel,"Check for updates daily",preferences.AutoUpdateCheck);automatic.ToolTip=L.T("Once a day, ask GitHub for the latest release and show a notice when a newer version exists. Nothing is downloaded automatically.");
         var status=Text("",12);status.Margin=new Thickness(0,12,0,6);panel.Children.Add(status);ReleaseUpdate? available=null;string? downloaded=null;var token=new CancellationTokenSource();owner.Closed+=(_,_)=>token.Cancel();
         var progress=new ProgressBar{Height=6,Minimum=0,Maximum=1,Margin=new Thickness(0,0,0,10),Visibility=Visibility.Collapsed};panel.Children.Add(progress);
         var download=Button("Download verified ZIP","Download verified ZIP",()=>{});download.IsEnabled=false;
@@ -270,6 +272,7 @@ public sealed partial class Widget
             if(downloaded is not null&&File.Exists(downloaded))try{Process.Start("explorer.exe","/select,\""+downloaded+"\"");return;}catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException){}
             OpenUrl(path);
         }));
+        return automatic;
     }
     void ShowHistory()
     {

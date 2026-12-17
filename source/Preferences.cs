@@ -22,6 +22,8 @@ public sealed class WidgetPreferences
     public bool CapacityAlerts {get;set;}=false;
     public bool ActiveProvidersOnly {get;set;}=false;
     public bool MinimizeToTray {get;set;}=true;
+    /// <summary>Opt-in: look for a newer GitHub release at most once a day. Never downloads or installs.</summary>
+    public bool AutoUpdateCheck {get;set;}=false;
     public string TaskbarMetric {get;set;}="ram";
     public int LowQuotaThreshold {get;set;}=20;
     public bool Use24Hour {get;set;}=true;

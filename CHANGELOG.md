@@ -1,5 +1,21 @@
 # Change log
 
+## 2.4.1 - Visual polish, snooze and steadier history
+
+Visual polish
+- The tray view shows each provider as a tile with a status dot, its value in the provider's colour, and its state and reset time. Capacity & resets and Show Prism now sit side by side.
+- The history chart has evenly spaced time labels that adapt to width, labels reset lines, marks the latest reading, highlights the hovered point, and labels the projected value at reset.
+- Checkable menu items, such as Keep on top in the tray menu, now show a check mark.
+- In Settings → General, the two taskbar buttons share one row, with spacing before the next field.
+
+Features
+- Reset reminders have a **Snooze 10 min** button. A snoozed reminder returns once and never at or after the reset itself.
+- An opt-in **Check for updates daily** setting in Settings → Updates asks GitHub for the latest release at most once a day, or retries after three hours if a check fails. It shows a notice that opens the release notes. Nothing is downloaded or installed automatically. It is off by default.
+
+Fixes
+- Codex and OpenCode history no longer splits when tokens refresh. The history scope now comes from stable account fields: account and user IDs, or JWT subject claims. Different accounts still get separate series. A token refresh during collection is no longer mistaken for a sign-in change. If no stable field exists, the previous whole-credential behaviour remains. Existing Codex and OpenCode histories start one new series after upgrading.
+- Reset-reminder state is saved with the same flushed, atomic writer as settings.
+
 ## 2.4.0 - Faster access, steadier data
 
 Features and UI

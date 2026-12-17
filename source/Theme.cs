@@ -285,12 +285,16 @@ public static partial class Theme
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
       <Border x:Name="row" Background="Transparent" CornerRadius="7" Padding="11,6">
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="1" Text="{TemplateBinding InputGestureText}" Foreground="#8EA3C2" Margin="24,0,0,0" FontSize="11" VerticalAlignment="Center"/>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Border x:Name="check" Width="16" Height="16" Margin="-3,0,8,0" CornerRadius="4" Background="{StaticResource Prism.Accent}" Visibility="Collapsed" VerticalAlignment="Center">
+            <Path Data="M3,8 L6.5,11.2 L12.5,4.8" Stroke="#0E1A2A" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+          </Border>
+          <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="#8EA3C2" Margin="24,0,0,0" FontSize="11" VerticalAlignment="Center"/>
         </Grid>
       </Border>
       <ControlTemplate.Triggers>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="check" Property="Visibility" Value="Visible"/></Trigger>
         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="{StaticResource Prism.Highlight}"/></Trigger>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
       </ControlTemplate.Triggers>

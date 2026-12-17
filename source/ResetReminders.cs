@@ -21,7 +21,7 @@ public sealed class ResetReminders
         try{
             var result=JsonSerializer.Deserialize<ResetReminders>(File.ReadAllText(path))??new();
             if(!LeadOptions.Contains(result.LeadMinutes))result.LeadMinutes=30;
-            result.Notified??=new();result.Prune(DateTimeOffset.UtcNow);return result;
+            result.Notified??=new();result.Snoozed??=new();result.Prune(DateTimeOffset.UtcNow);return result;
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){return new();}
     }
     public static List<ResetNotice> Due(IEnumerable<KeyValuePair<string,QuotaSnapshot>> readings,DateTimeOffset now,int minutes)
@@ -37,14 +37,29 @@ public sealed class ResetReminders
         }
         return result.OrderBy(n=>n.Reset).ThenBy(n=>n.Provider).ToList();
     }
-    public List<ResetNotice> Unseen(IEnumerable<ResetNotice> notices)=>Enabled?notices.Where(n=>!Notified.ContainsKey(n.Key)&&!Notified.ContainsKey(n.LegacyKey)).DistinctBy(n=>n.Key).ToList():new();
-    public void Mark(IEnumerable<ResetNotice> notices,DateTimeOffset now){foreach(var notice in notices)Notified[notice.Key]=notice.Reset.ToUnixTimeSeconds();Prune(now);}
-    void Prune(DateTimeOffset now)=>Notified=Notified.Where(p=>p.Key.Length<=512&&p.Value>now.ToUnixTimeSeconds()&&p.Value<now.AddYears(1).ToUnixTimeSeconds()).Take(512).ToDictionary(p=>p.Key,p=>p.Value);
-    public void Save(string path)
+    /// <summary>Snoozed reminders: key to the Unix time at which the reminder may show again.</summary>
+    public Dictionary<string,long> Snoozed {get;set;}=new();
+    public const int SnoozeMinutes=10;
+    public List<ResetNotice> Unseen(IEnumerable<ResetNotice> notices,DateTimeOffset? now=null)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try{File.WriteAllText(temp,JsonSerializer.Serialize(this));File.Move(temp,path,true);}finally{if(File.Exists(temp))File.Delete(temp);}
+        if(!Enabled)return new();long at=(now??DateTimeOffset.UtcNow).ToUnixTimeSeconds();
+        bool Due(ResetNotice n)=>Snoozed.TryGetValue(n.Key,out long wake)?wake<=at:!Notified.ContainsKey(n.Key)&&!Notified.ContainsKey(n.LegacyKey);
+        return notices.Where(Due).DistinctBy(n=>n.Key).ToList();
     }
+    public void Mark(IEnumerable<ResetNotice> notices,DateTimeOffset now){foreach(var notice in notices){Notified[notice.Key]=notice.Reset.ToUnixTimeSeconds();Snoozed.Remove(notice.Key);}Prune(now);}
+    /// <summary>Show these reminders once more after a short delay, but never at or after the reset itself.</summary>
+    public static bool CanSnooze(ResetNotice notice,DateTimeOffset now)=>notice.Reset-now>TimeSpan.FromMinutes(SnoozeMinutes+1);
+    public void Snooze(IEnumerable<ResetNotice> notices,DateTimeOffset now)
+    {
+        foreach(var notice in notices.Where(n=>CanSnooze(n,now))){Notified[notice.Key]=notice.Reset.ToUnixTimeSeconds();Snoozed[notice.Key]=now.AddMinutes(SnoozeMinutes).ToUnixTimeSeconds();}
+        Prune(now);
+    }
+    void Prune(DateTimeOffset now)
+    {
+        Notified=Notified.Where(p=>p.Key.Length<=512&&p.Value>now.ToUnixTimeSeconds()&&p.Value<now.AddYears(1).ToUnixTimeSeconds()).Take(512).ToDictionary(p=>p.Key,p=>p.Value);
+        Snoozed=(Snoozed??new()).Where(p=>Notified.ContainsKey(p.Key)).ToDictionary(p=>p.Key,p=>p.Value);
+    }
+    public void Save(string path)=>LocalJson.Save(path,this);
     public static bool Verify(string testPath)
     {
         var now=new DateTimeOffset(2026,10,2,12,0,0,TimeSpan.Zero);
@@ -58,7 +73,12 @@ public sealed class ResetReminders
         bool once=state.Unseen(new[]{notice}).Count==1;state.Mark(new[]{notice},DateTimeOffset.UtcNow);state.Save(testPath);
         var restored=Load(testPath);once&=restored.Unseen(new[]{notice}).Count==0&&restored.Unseen(new[]{notice with{Reset=notice.Reset.AddHours(5)}}).Count==1;
         restored.Enabled=false;bool disabled=restored.Unseen(new[]{notice with{Provider="Cursor"}}).Count==0;
+        var clock=DateTimeOffset.UtcNow;var snoozing=new ResetReminders();var soon=notice with{Reset=clock.AddMinutes(25)};var tooSoon=notice with{Window="weekly",Reset=clock.AddMinutes(8)};
+        snoozing.Mark(new[]{soon,tooSoon},clock);snoozing.Snooze(new[]{soon,tooSoon},clock);snoozing.Save(testPath);snoozing=Load(testPath);
+        bool snooze=snoozing.Unseen(new[]{soon,tooSoon},clock.AddMinutes(5)).Count==0&&snoozing.Unseen(new[]{soon,tooSoon},clock.AddMinutes(SnoozeMinutes)).SequenceEqual(new[]{soon});
+        snoozing.Mark(new[]{soon},clock.AddMinutes(SnoozeMinutes));snooze&=snoozing.Unseen(new[]{soon},clock.AddMinutes(20)).Count==0;
         File.WriteAllText(testPath,"{invalid");bool recovery=Load(testPath).LeadMinutes==30;
-        return bounds&&freshness&&once&&disabled&&recovery;
+        foreach(string leftover in new[]{testPath+".corrupt"})if(File.Exists(leftover))File.Delete(leftover);
+        return bounds&&freshness&&once&&disabled&&snooze&&recovery;
     }
 }

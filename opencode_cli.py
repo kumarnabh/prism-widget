@@ -11,6 +11,7 @@ import threading
 import time
 
 import auto_sources
+import history_scope
 from history_scope import scope_id
 from quota_cache import valid_cache
 
@@ -131,8 +132,10 @@ def export_auth(exe, folder, deadline):
             raise ValueError()
     except (ValueError, TypeError):
         raise UsageError('Sign in to OpenCode Console using OpenCode v2, then refresh Prism.') from None
-    # Canonical JSON ignores export formatting; account selection and credential changes split history.
-    identity = hashlib.sha256(json.dumps(credentials, sort_keys=True).encode()).hexdigest()
+    # Prefer account-level identifiers so token refresh keeps one history series and cache.
+    # Without any, canonical JSON of the whole export is used: credential changes then split history.
+    stable = history_scope.stable_identity(credentials)
+    identity = hashlib.sha256((stable or json.dumps(credentials, sort_keys=True)).encode()).hexdigest()
     return payload, identity
 
 
