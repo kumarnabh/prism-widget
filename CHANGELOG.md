@@ -27,6 +27,7 @@ Reliability fixes
 - Claude CLI output is decoded as UTF-8, and worker stderr is drained without failing past 16 KB.
 - An empty history salt left by an interrupted write is repaired. The salt is published atomically.
 - Validate a GitHub token's length and characters before storing it.
+- The release ZIP now stores standard `/` folder paths, so every unzip tool keeps the folder layout. Package verification rejects backslash paths.
 
 ## 2.3.3 - Easier provider setup
 

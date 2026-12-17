@@ -15,6 +15,8 @@ def check(archive):
     with zipfile.ZipFile(archive) as package:
         names = set()
         for entry in package.infolist():
+            if '\\' in entry.orig_filename:  # filename is already normalized on Windows
+                issues.append('Backslash path: ' + entry.orig_filename)
             name = entry.filename.replace('\\', '/')
             names.add(name)
             path = pathlib.PurePosixPath(name)
