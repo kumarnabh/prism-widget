@@ -106,9 +106,13 @@ public sealed class GitHubHistory
     {
         if(!reading.Fresh(now)||Version!=1)return null;
         var points=Samples.Where(s=>s.Scope==reading.Scope&&s.Period==reading.Period&&s.Metric=="github-spend"&&s.At>=now.AddHours(-24).ToUnixTimeSeconds()).OrderBy(s=>s.At).ToArray();
+        // Use only the latest unbroken stretch: one delayed refresh or sleep must not hide the estimate for a day.
+        int start=0;for(int i=1;i<points.Length;i++)if(points[i].At-points[i-1].At>7200||points[i].Value<points[i-1].Value)start=i;
+        points=points[start..];
         if(points.Length<6||points[^1].At!=reading.At!.Value.ToUnixTimeSeconds()||points[^1].At-points[0].At<1800)return null;
         var gaps=points.Zip(points.Skip(1),(a,b)=>(double)(b.At-a.At)).ToArray();double median=gaps.Order().ElementAt(gaps.Length/2);
-        if(median<300||gaps.Any(g=>g>Math.Min(7200,median*1.75)||g<=0)||points.Zip(points.Skip(1),(a,b)=>b.Value<a.Value).Any(v=>v))return null;
+        // Delayed refreshes (up to two hours) are tolerated; bunched, irregular samples still suppress the estimate.
+        if(median<300||gaps.Any(g=>g<=0||g<median*.25))return null;
         double[] x=points.Select(p=>(p.At-points[0].At)/3600d).ToArray(),y=points.Select(p=>p.Value).ToArray();double mx=x.Average(),my=y.Average();
         double variance=x.Sum(v=>(v-mx)*(v-mx)),slope=x.Zip(y,(a,b)=>(a-mx)*(b-my)).Sum()/variance;
         double total=y.Sum(v=>(v-my)*(v-my));if(slope<=0||total<=0)return null;

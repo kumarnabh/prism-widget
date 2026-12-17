@@ -93,7 +93,7 @@ public sealed partial class Widget
         list.Children.Add(Text(next.window is null?L.T("Unknown reset"):L.T("Next resets")+" · "+ProviderName(next.id)+" · "+Until(next.window.Reset!.Value-now),12,Muted));
         }Update();UpdateWhileOpen(window,Update);
         stack.Children.Add(Button("Capacity & resets","Capacity & resets",()=>{window.Close();ShowFromTray();ShowCapacity();}));stack.Children.Add(Button("Show Prism","Show Prism",()=>{window.Close();ShowFromTray();}));
-        bool closing=false;trayView=window;window.Closing+=(_,_)=>closing=true;window.Closed+=(_,_)=>trayView=null;window.Deactivated+=(_,_)=>{if(!closing&&trayView==window)window.Close();};window.Loaded+=(_,_)=>{var area=DesktopLayout.Current(this).Work;window.Left=area.Right-window.ActualWidth-12;window.Top=area.Bottom-window.ActualHeight-12;};CaptureFeature(window,"tray");if(selftest)window.ShowDialog();else{window.Show();if(!closing)window.Activate();}
+        bool closing=false;trayView=window;window.Closing+=(_,_)=>closing=true;window.Closed+=(_,_)=>trayView=null;window.Deactivated+=(_,_)=>{if(!closing&&trayView==window)window.Close();};window.Loaded+=(_,_)=>{var area=selftest?DesktopLayout.Current(this).Work:DesktopLayout.AtCursor(window);window.Left=area.Right-window.ActualWidth-12;window.Top=area.Bottom-window.ActualHeight-12;};CaptureFeature(window,"tray");if(selftest)window.ShowDialog();else{window.Show();if(!closing)window.Activate();}
     }
     static string Until(TimeSpan span)=>span.TotalDays>=1?L.F("{0:0.#} days",span.TotalDays):span.TotalHours>=1?L.F("{0:0.#} hours",span.TotalHours):L.F("{0:0} minutes",Math.Max(0,span.TotalMinutes));
     static void UpdateWhileOpen(Window window,Action update)

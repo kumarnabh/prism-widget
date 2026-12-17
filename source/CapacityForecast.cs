@@ -45,7 +45,11 @@ public static class CapacityForecast
         var rates=recent.Zip(recent.Skip(1),(a,b)=>Math.Max(0,a.Remaining-b.Remaining)*3600/(b.At-a.At)).ToArray();
         double median=Median(rates),mad=Median(rates.Select(r=>Math.Abs(r-median)));
         int split=recent.Count/2;double first=Rate(recent.Take(split+1).ToList()),second=Rate(recent.Skip(split).ToList());
-        bool variable=mad>Math.Max(2,rate*.65)||Math.Abs(first-second)>Math.Max(3,rate*.75)||rates.Max()>Math.Max(5,rate*4);
+        // Providers report whole percentages: a single one-point step between five-minute samples reads as 12%/hour.
+        // Only larger steps count as bursts, otherwise slow weekly windows could never receive a stable estimate.
+        var bursts=recent.Zip(recent.Skip(1),(a,b)=>a.Remaining-b.Remaining>1.000001?(a.Remaining-b.Remaining)*3600/(b.At-a.At):0).DefaultIfEmpty(0).ToArray();
+        bool quantized=rates.All(r=>r==0||recent.Zip(recent.Skip(1),(a,b)=>a.Remaining-b.Remaining).All(d=>d<=1.000001));
+        bool variable=(!quantized&&mad>Math.Max(2,rate*.65))||Math.Abs(first-second)>Math.Max(3,rate*.75)||bursts.Max()>Math.Max(5,rate*4);
         if(variable)return new("Highly variable usage",rate,baseline,safe,Consumed:Math.Max(0,recent[0].Remaining-recent[^1].Remaining));
         if(hours is null)return new("Unknown reset",rate,baseline,null,Consumed:Math.Max(0,recent[0].Remaining-recent[^1].Remaining));
         if(hours<1d/12)return new("Reset imminent",rate,baseline);

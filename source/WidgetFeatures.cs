@@ -50,16 +50,28 @@ public sealed partial class Widget
     {
         if(!preferences.TrayEnabled){if(!IsVisible)ShowFromTray();tray?.Dispose();tray=null;return;}
         if(tray is not null)return;
-        try{tray=new TrayIcon(this,System.IO.Path.Combine(Root,"assets","prism.ico"),ShowTrayCapacity,ShowTrayMenu);}catch{tray=null;footer.Text=L.T("System tray is unavailable. Prism will stay visible.");}
+        try{tray=new TrayIcon(this,System.IO.Path.Combine(Root,"assets","prism.ico"),ShowTrayCapacity,ShowTrayMenu,async()=>await UpdateProviders(true));trayWarning="";}catch{tray=null;trayWarning=L.T("System tray is unavailable. Prism will stay visible.");}
     }
+    string trayWarning="";
     void ShowFromTray(){Show();WindowState=WindowState.Normal;Activate();AdaptLayout();}
     void HideToTray(){if(tray is null)return;SavePosition();DismissReminder();Hide();}
     void ShowTrayMenu()
     {
         var menu=new ContextMenu();
         void AddItem(string name,Action action){var item=new MenuItem{Header=L.T(name)};item.Click+=(_,_)=>action();menu.Items.Add(item);}
-        AddItem("Capacity & resets",()=>{ShowFromTray();ShowCapacity();});AddItem("System capacity",()=>{ShowFromTray();ShowSystemCapacity();});AddItem("Show Prism",ShowFromTray);AddItem("Refresh",async()=>await UpdateProviders(true));
-        AddItem("Settings",()=>{ShowFromTray();ShowPreferences();});AddItem("Usage history",()=>{ShowFromTray();ShowHistory();});
+        // Glanceable rows: each enabled provider's allowance and its next known reset, without opening anything.
+        var now=DateTimeOffset.UtcNow;int rows=0;
+        foreach(var id in WidgetPreferences.ProviderIds.Where(id=>id!="github"&&!preferences.DisabledProviders.Contains(id)&&cards.ContainsKey(id))){
+            var reading=providerData.TryGetValue(id,out var data)?QuotaSnapshot.Read(data,now):null;string reset=reading?.ResetSummary(now,id)??"";
+            menu.Items.Add(new MenuItem{Header=ProviderName(id)+"  "+cards[id].CompactValue+(reset.Length>0?" · "+reset:""),IsHitTestVisible=false,Focusable=false,Opacity=.9});rows++;
+        }
+        if(rows>0)menu.Items.Add(new Separator());
+        if(IsVisible)AddItem("Hide Prism",HideToTray);else AddItem("Show Prism",ShowFromTray);
+        AddItem(busy?"Refreshing…":"Refresh",async()=>await UpdateProviders(true));
+        var pinned=new MenuItem{Header=L.T("Keep on top"),IsCheckable=true,IsChecked=Topmost};pinned.Click+=(_,_)=>SetPinned(pinned.IsChecked);menu.Items.Add(pinned);
+        menu.Items.Add(new Separator());
+        AddItem("Capacity & resets",()=>{ShowFromTray();ShowCapacity();});AddItem("System capacity",()=>{ShowFromTray();ShowSystemCapacity();});AddItem("Usage history",()=>{ShowFromTray();ShowHistory();});
+        AddItem("Free RAM",()=>{ShowFromTray();ShowMemory();});AddItem("Connections…",()=>{ShowFromTray();ShowProviders();});AddItem("Settings",()=>{ShowFromTray();ShowPreferences();});
         menu.Items.Add(new Separator());AddItem("Exit Prism",Close);menu.Placement=PlacementMode.MousePoint;menu.IsOpen=true;
     }
     void ConstrainToDisplay(bool snap)
@@ -114,7 +126,8 @@ public sealed partial class Widget
                     using var stale=JsonDocument.Parse(node.ToJsonString());card.Update(stale.RootElement);reading=reading with{Status="Stale"};
                 }else card.Update(data);
                 latestReadings[ProviderName(id)]=reading;
-            }else card.MarkOffline();
+                card.SetChecking(collecting.Contains(id));
+            }else if(failedProviders.Contains(id))card.MarkOffline();else card.MarkWaiting(collecting.Contains(id));
             int seconds=schedule.Remaining(id,now);string countdown=seconds==0?L.T("due now"):TimeSpan.FromSeconds(seconds).ToString(seconds>=3600?@"h\:mm\:ss":@"m\:ss");
             string info=card.Element.ToolTip?.ToString()??ProviderName(id);int suffix=info.IndexOf('\u2063');if(suffix>=0)info=info[..suffix];
             string forecastText=preferences.ForecastEnabled?string.Join("\n",forecasts.Where(p=>p.Key.StartsWith(id+"\u001f",StringComparison.Ordinal)).Select(p=>p.Value.Describe())):"";
@@ -122,6 +135,9 @@ public sealed partial class Widget
         }
         var enabled=WidgetPreferences.ProviderIds.Where(id=>id!="github"&&!preferences.DisabledProviders.Contains(id)).ToArray();
         if(!busy){string next=string.Join(" · ",enabled.Select(id=>ProviderName(id)+" "+TimeSpan.FromSeconds(schedule.Remaining(id,now)).ToString(@"h\:mm\:ss")));footer.Text=L.F("{0} of {1} sources current",enabled.Count(id=>cards[id].Health=="ready"),enabled.Length)+" · ↻ "+TimeSpan.FromSeconds(enabled.Select(id=>schedule.Remaining(id,now)).DefaultIfEmpty(0).Min()).ToString(@"m\:ss");footer.ToolTip=L.F("Next check: {0}",next);foreach(var button in refreshButtons)button.ToolTip=footer.ToolTip;}
+        else footer.Text=L.F("Checking {0}…",string.Join(", ",collecting.Where(id=>id!="github").Select(ProviderName).DefaultIfEmpty("GitHub")));
+        if(trayWarning.Length>0)footer.Text+=" · "+trayWarning;
+        foreach(var button in refreshButtons)button.Opacity=busy?.55:1;
     }
     void CheckLowQuota()
     {
@@ -152,7 +168,8 @@ public sealed partial class Widget
         var minimizeCheck=Check(general,"Minimize to tray",preferences.MinimizeToTray);general.Children.Add(Button("Minimize to taskbar","Minimize to taskbar",()=>{dialog.Close();MinimizeToTaskbar();}));general.Children.Add(Button("Taskbar ribbon","Taskbar ribbon",()=>{dialog.Close();DockRibbon();}));
         var taskbarIds=new[]{"none","cpu","ram","gpu","battery"}.Concat(WidgetPreferences.ProviderIds.Where(id=>id!="github")).ToArray();var taskbarNames=taskbarIds.Select(id=>L.T(id=="none"?"None":MetricName(id))).ToArray();var taskbarChoice=Choose(general,"Taskbar bar metric",taskbarNames,taskbarNames[Array.IndexOf(taskbarIds,preferences.TaskbarMetric)]);
         var languageNames=new[]{"English","हिन्दी","Español","Français"};var languageIds=new[]{"en","hi","es","fr"};var language=Choose(general,"Language",languageNames,languageNames[Array.IndexOf(languageIds,preferences.Language)]);
-        var glassTheme=Choose(general,"Glass theme",Theme.Names,Theme.Names[Array.IndexOf(Theme.Ids,preferences.GlassTheme)]);
+        var themeNames=Theme.Names.Select(L.T).ToArray();var glassTheme=Choose(general,"Glass theme",themeNames,themeNames[Array.IndexOf(Theme.Ids,preferences.GlassTheme)]);
+        general.Children.Add(Text(HotkeyAvailable||preview||selftest?"Global shortcut Ctrl+Alt+P shows or hides Prism.":"Ctrl+Alt+P is used by another app; the global shortcut is off.",11,Muted));
         general.Children.Add(Text("Clear glass uses neutral shades throughout the widget. Status remains available in text, tooltips and details.",11,Muted));
         general.Children.Add(Text("Opacity",12,Muted));var opacity=new Slider{Minimum=.65,Maximum=1,Value=preferences.Opacity,TickFrequency=.05,IsSnapToTickEnabled=true,Margin=new Thickness(0,8,0,16)};general.Children.Add(opacity);
         general.Children.Add(Button("Connections…","Connections…",()=>{dialog.Close();ShowProviders();}));general.Children.Add(Button("World clocks…","World clocks…",()=>{dialog.Close();ShowClocks();}));
@@ -185,7 +202,7 @@ public sealed partial class Widget
             try{
                 next.Save(SettingsPath);
                 try{if((startup.IsChecked==true)!=StartupRegistration.Enabled)StartupRegistration.Set(startup.IsChecked==true);}catch{preferences.Save(SettingsPath);throw;}
-                preferences=next;Theme.Select(next.GlassTheme);RefreshForecasts(true);L.Set(next.Language);Opacity=next.Opacity;schedule.Reset();ConfigureTray();ApplyMetricPreferences();AdaptLayout();dialog.Close();
+                preferences=next;Theme.Select(next.GlassTheme);RefreshForecasts(true);L.Set(next.Language);ProviderCard.Use24Hour=next.Use24Hour;Opacity=next.Opacity;schedule.Apply(next);ConfigureTray();ApplyMetricPreferences();AdaptLayout();dialog.Close();
             }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException){status.Text=L.T("Could not save settings. Check folder access or an existing startup registration.");}
         }));saveSettings.Padding=new Thickness(20,7,20,7);saveSettings.Margin=new Thickness(8,0,0,0);saveBar.Children.Add(saveSettings);
         if(selftest)dialog.Loaded+=(_,_)=>{
@@ -228,21 +245,31 @@ public sealed partial class Widget
     {
         panel.Children.Add(Text("Prism "+typeof(Widget).Assembly.GetName().Version?.ToString(3),23));
         panel.Children.Add(Text("Checks contact GitHub only when requested. ZIPs are verified against the published SHA-256 checksum. Binaries remain unsigned; downloads never install or replace files automatically.",12,Muted));
-        var status=Text("",12);status.Margin=new Thickness(0,12,0,12);panel.Children.Add(status);ReleaseUpdate? available=null;var token=new CancellationTokenSource();owner.Closed+=(_,_)=>token.Cancel();
+        var status=Text("",12);status.Margin=new Thickness(0,12,0,6);panel.Children.Add(status);ReleaseUpdate? available=null;string? downloaded=null;var token=new CancellationTokenSource();owner.Closed+=(_,_)=>token.Cancel();
+        var progress=new ProgressBar{Height=6,Minimum=0,Maximum=1,Margin=new Thickness(0,0,0,10),Visibility=Visibility.Collapsed};panel.Children.Add(progress);
         var download=Button("Download verified ZIP","Download verified ZIP",()=>{});download.IsEnabled=false;
+        var notes=Button("Release notes","Open the release page on GitHub",()=>{if(available is not null)OpenUrl(available.Page.AbsoluteUri);});notes.Visibility=Visibility.Collapsed;
         Button check=null!;check=Button("Check for updates","Check for updates",async()=>{
             status.Text=L.T("Checking…");check.IsEnabled=download.IsEnabled=false;
-            try{using var client=new ReleaseUpdates();available=await client.Check(token.Token);if(!owner.IsVisible)return;var current=typeof(Widget).Assembly.GetName().Version!;bool newer=available.Version>new Version(current.Major,current.Minor,current.Build);status.Text=newer?L.F("Prism {0} is available ({1:0} MB).",available.Version,available.Size/1048576d):L.T("You are up to date.");download.IsEnabled=newer;}
+            try{using var client=new ReleaseUpdates();available=await client.Check(token.Token);if(!owner.IsVisible)return;var current=typeof(Widget).Assembly.GetName().Version!;bool newer=available.Version>new Version(current.Major,current.Minor,current.Build);status.Text=newer?L.F("Prism {0} is available ({1:0} MB).",available.Version,available.Size/1048576d):L.T("You are up to date.");download.IsEnabled=newer;notes.Visibility=newer?Visibility.Visible:Visibility.Collapsed;}
+            // A timeout is not the dialog closing: say so instead of leaving "Checking…" on screen.
+            catch(OperationCanceledException) when(!token.IsCancellationRequested){if(owner.IsVisible)status.Text=L.T("Update check timed out. Please try again.");}
             catch(OperationCanceledException){}catch{if(owner.IsVisible)status.Text=L.T("Update check failed. Please try again later.");}
             finally{if(owner.IsVisible)check.IsEnabled=true;}
-        });panel.Children.Add(check);panel.Children.Add(download);
+        });panel.Children.Add(check);panel.Children.Add(download);panel.Children.Add(notes);
         download.Click+=async (_,_)=>{
-            if(available is null)return;check.IsEnabled=download.IsEnabled=false;status.Text=L.T("Downloading and verifying…");
-            try{using var client=new ReleaseUpdates();await client.Download(available,System.IO.Path.Combine(Data,"downloads"),token.Token);if(owner.IsVisible)status.Text=L.T("Verified download ready. Extract it into a new folder and run Setup.cmd.");}
+            if(available is null)return;check.IsEnabled=download.IsEnabled=false;status.Text=L.T("Downloading and verifying…");progress.Value=0;progress.Visibility=Visibility.Visible;
+            var report=new Progress<double>(value=>{progress.Value=value;status.Text=L.F("Downloading… {0:0} of {1:0} MB",value*available.Size/1048576d,available.Size/1048576d);});
+            try{using var client=new ReleaseUpdates();downloaded=await client.Download(available,System.IO.Path.Combine(Data,"downloads"),token.Token,report);if(owner.IsVisible)status.Text=L.T("Verified download ready. Extract it into a new folder and run Setup.cmd.")+"\nSHA-256 "+available.Sha256;}
+            catch(OperationCanceledException) when(!token.IsCancellationRequested){if(owner.IsVisible)status.Text=L.T("Download stalled. Check your connection and try again.");}
             catch(OperationCanceledException){}catch{if(owner.IsVisible)status.Text=L.T("Download failed or could not be verified.");}
-            finally{if(owner.IsVisible){check.IsEnabled=true;download.IsEnabled=true;}}
+            finally{if(owner.IsVisible){check.IsEnabled=true;download.IsEnabled=true;progress.Visibility=downloaded is null?Visibility.Collapsed:Visibility.Visible;}}
         };
-        panel.Children.Add(Button("Open downloads folder","Open downloads folder",()=>{var path=System.IO.Path.Combine(Data,"downloads");Directory.CreateDirectory(path);OpenUrl(path);}));
+        panel.Children.Add(Button("Show downloaded file","Open the downloads folder and select the verified ZIP",()=>{
+            var path=System.IO.Path.Combine(Data,"downloads");Directory.CreateDirectory(path);
+            if(downloaded is not null&&File.Exists(downloaded))try{Process.Start("explorer.exe","/select,\""+downloaded+"\"");return;}catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException){}
+            OpenUrl(path);
+        }));
     }
     void ShowHistory()
     {
@@ -253,27 +280,34 @@ public sealed partial class Widget
         var selector=Choose(stack,"Quota window",new object[]{L.T("Legacy aggregate")},L.T("Legacy aggregate"));
         var ranges=new[]{L.T("24 hours"),L.T("7 days"),L.T("30 days")};var range=Choose(stack,"Usage history",ranges,ranges[0]);
         var projection=Check(stack,"Show projected trajectory",selftest);projection.Visibility=preferences.ForecastEnabled?Visibility.Visible:Visibility.Collapsed;
-        var summary=Text("",12,Muted);var chart=new HistoryChart{Height=185,Margin=new Thickness(0,10,0,10)};stack.Children.Add(chart);stack.Children.Add(summary);
-        bool changing=false;
+        var summary=Text("",12,Muted);var chart=new HistoryChart{Height=185,Margin=new Thickness(0,10,0,10),Use24Hour=preferences.Use24Hour};stack.Children.Add(chart);stack.Children.Add(summary);
+        bool changing=false;UsagePoint[] shown=Array.Empty<UsagePoint>();string shownWindow="";
         string Provider()=>WidgetPreferences.ProviderIds[Math.Max(0,provider.SelectedIndex)];
+        // While a provider is offline its history stays viewable through the most recently recorded account scope.
+        string? Scope(string id,QuotaSnapshot? reading)=>reading is not null&&reading.Scope.Length==64?reading.Scope:history.Samples.Where(p=>p.Provider==id).MaxBy(p=>p.At)?.Scope;
         void Update(){
             if(changing)return;string id=Provider();int days=range.SelectedIndex switch{1=>7,2=>30,_=>1};var now=DateTimeOffset.UtcNow;var start=now.AddDays(-days);var end=now;
-            var reading=providerData.TryGetValue(id,out var data)?QuotaSnapshot.Read(data,now):null;
+            var reading=providerData.TryGetValue(id,out var data)?QuotaSnapshot.Read(data,now):null;string? scope=Scope(id,reading);
             string selected=(selector.SelectedItem as ComboBoxItem)?.Tag as string??"";UsagePoint[] points;long[] markers=Array.Empty<long>();CapacityEstimate? estimate=null;
+            shownWindow=(selector.SelectedItem as ComboBoxItem)?.Content as string??"";
             if(selected.Length==0)points=history.Points.Where(p=>p.Provider==id&&p.At>=start.ToUnixTimeSeconds()).OrderBy(p=>p.At).ToArray();
             else{
-                var samples=history.Samples.Where(p=>p.Provider==id&&p.Scope==reading?.Scope&&p.Window==selected&&p.At>=start.ToUnixTimeSeconds()).OrderBy(p=>p.At).ToArray();
+                var samples=history.Samples.Where(p=>p.Provider==id&&p.Scope==scope&&p.Window==selected&&p.At>=start.ToUnixTimeSeconds()).OrderBy(p=>p.At).ToArray();
                 points=samples.Select(p=>new UsagePoint(p.Provider,p.At,p.Remaining)).ToArray();markers=samples.Where(p=>p.Reset.HasValue).Select(p=>p.Reset!.Value).Distinct().Where(t=>t<=now.ToUnixTimeSeconds()).ToArray();
                 var quota=reading?.Windows.FirstOrDefault(w=>(string.IsNullOrEmpty(w.Id)?w.Label:w.Id)==selected);
                 if(quota is not null&&preferences.ForecastEnabled){estimate=CapacityForecast.Calculate(history.Samples,id,reading!,quota,now);if(projection.IsChecked==true&&estimate.Reliable&&quota.Reset is DateTimeOffset reset&&reset-now<=TimeSpan.FromHours(24))end=reset;}
             }
-            chart.Set(points,start,end,markers,end>now?estimate:null,now);
+            chart.Set(points,start,end,markers,end>now?estimate:null,now);shown=points;
             summary.Text=points.Length==0?L.T("No readings yet. History fills as fresh quota arrives."):L.F("{0} samples · latest {1:0.#}%",points.Length,points[^1].Remaining);
             if(estimate is not null)summary.Text+="\n"+estimate.Describe();
         }
         void SelectWindows(){changing=true;string id=Provider();var now=DateTimeOffset.UtcNow;var reading=providerData.TryGetValue(id,out var data)?QuotaSnapshot.Read(data,now):null;
-            var choices=reading?.Windows.Select(w=>(object)new ComboBoxItem{Content=w.Label,Tag=string.IsNullOrEmpty(w.Id)?w.Label:w.Id}).ToList()??new();choices.Add(new ComboBoxItem{Content=L.T("Legacy aggregate"),Tag=""});selector.ItemsSource=choices;selector.SelectedIndex=0;changing=false;Update();}
+            var choices=reading?.Windows.Select(w=>(object)new ComboBoxItem{Content=w.Label,Tag=string.IsNullOrEmpty(w.Id)?w.Label:w.Id}).ToList()??new();
+            if(choices.Count==0&&Scope(id,reading) is string scope)foreach(var window in history.Samples.Where(p=>p.Provider==id&&p.Scope==scope).Select(p=>p.Window).Distinct())choices.Add(new ComboBoxItem{Content=window+" · "+L.T("last seen"),Tag=window});
+            choices.Add(new ComboBoxItem{Content=L.T("Legacy aggregate"),Tag=""});selector.ItemsSource=choices;selector.SelectedIndex=0;changing=false;Update();}
         provider.SelectionChanged+=(_,_)=>SelectWindows();selector.SelectionChanged+=(_,_)=>Update();range.SelectionChanged+=(_,_)=>Update();projection.Checked+=(_,_)=>Update();projection.Unchecked+=(_,_)=>Update();SelectWindows();
-        stack.Children.Add(Button("Clear history","Clear history",()=>{if(MessageBox.Show(dialog,L.T("Clear the local quota history? This cannot be undone."),"Prism",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;try{var cleared=new UsageHistory();cleared.Save(HistoryPath);cleared.Save(System.IO.Path.Combine(Data,"usage-history.json"));history=cleared;RefreshForecasts(true);Update();}catch(IOException){summary.Text=L.T("Could not save settings.");}catch(UnauthorizedAccessException){summary.Text=L.T("Could not save settings.");}}));UpdateWhileOpen(dialog,Update);CaptureFeature(dialog,"history");dialog.ShowDialog();
+        var historyActions=new WrapPanel{Margin=new Thickness(0,4,0,0)};stack.Children.Add(historyActions);
+        historyActions.Children.Add(Button("Export CSV…","Save the visible samples as a spreadsheet file",()=>ExportHistoryCsv(dialog,ProviderName(Provider()),shownWindow,shown,summary)));
+        historyActions.Children.Add(Button("Clear history","Clear history",()=>{if(MessageBox.Show(dialog,L.T("Clear the local quota history? This cannot be undone."),"Prism",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;try{FlushHistoryWrites();var cleared=new UsageHistory();cleared.Save(HistoryPath);cleared.Save(System.IO.Path.Combine(Data,"usage-history.json"));history=cleared;RefreshForecasts(true);Update();}catch(IOException){summary.Text=L.T("Could not save settings.");}catch(UnauthorizedAccessException){summary.Text=L.T("Could not save settings.");}}));UpdateWhileOpen(dialog,Update);CaptureFeature(dialog,"history");dialog.ShowDialog();
     }
 }

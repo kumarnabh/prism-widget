@@ -18,3 +18,10 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(scope_id(folder,'test',''),'')
             (pathlib.Path(folder)/'history-scope.keydata').write_bytes(b'invalid')
             self.assertEqual(scope_id(folder,'test','synthetic-account'),'')
+    def test_empty_salt_from_interrupted_write_recovers(self):
+        root=pathlib.Path(__file__).resolve().parents[1]/'build/test-tmp';root.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root) as folder:
+            (pathlib.Path(folder)/'history-scope.keydata').write_bytes(b'')
+            self.assertEqual(len(scope_id(folder,'test','synthetic-account')),64)
+            self.assertEqual(len((pathlib.Path(folder)/'history-scope.keydata').read_bytes()),32)
+            self.assertEqual(list(pathlib.Path(folder).glob('*.tmp')),[])

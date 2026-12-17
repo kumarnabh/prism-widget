@@ -164,7 +164,7 @@ def collect():
     if not exe:
         return {'status': 'Connect', 'detail': 'Install Claude Code, then sign in using Settings.'}
     try:
-        proc = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True,
+        proc = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True, encoding='utf-8', errors='replace',
                               timeout=8, env=environment(), creationflags=0x08000000)
         auth = json.loads(proc.stdout)
     except Exception:
@@ -199,7 +199,7 @@ def collect():
     # Authentication may change while the interactive panel is being collected.
     # Never attach another account's quota to the scope captured before launch.
     try:
-        after_proc = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True,
+        after_proc = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True, encoding='utf-8', errors='replace',
                                     timeout=8, env=environment(), creationflags=0x08000000)
         after = json.loads(after_proc.stdout)
         after_identity = hashlib.sha256(json.dumps({k: after.get(k) for k in ('email','orgId','authMethod','subscriptionType')}, sort_keys=True).encode()).hexdigest() if isinstance(after,dict) and subscription_auth(after) else None
@@ -225,7 +225,7 @@ def login():
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     print('Sign in with your Claude subscription. Credentials stay managed by Claude Code.\n')
     try:
-        status = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True, env=environment(), timeout=8)
+        status = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True, encoding='utf-8', errors='replace', env=environment(), timeout=8)
         signed_in = subscription_auth(json.loads(status.stdout))
     except Exception:
         signed_in = False
@@ -233,7 +233,7 @@ def login():
         signed_in = subprocess.run([exe, 'auth', 'login'], env=environment(), cwd=WORKSPACE).returncode == 0
         if signed_in:
             try:
-                status = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True, env=environment(), timeout=8)
+                status = subprocess.run([exe, 'auth', 'status'], capture_output=True, text=True, encoding='utf-8', errors='replace', env=environment(), timeout=8)
                 signed_in = subscription_auth(json.loads(status.stdout))
             except Exception:
                 signed_in = False
