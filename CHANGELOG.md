@@ -1,5 +1,11 @@
 # Change log
 
+## 2.4.2 - Setup without a Python install
+
+- Setup no longer stops when Windows has no compatible Python. It downloads the Python Software Foundation's x64 Python 3.14.11 package from nuget.org, verifies its SHA-256, and keeps it inside the Prism folder. There is no installer, administrator prompt, PATH or registry change.
+- An installed 64-bit Python 3.11–3.14 is still used first. Setup now finds it even when a newer, unsupported version such as 3.15 is also installed.
+- Running Setup again repairs a local environment whose original Python was removed.
+
 ## 2.4.1 - Visual polish, snooze and steadier history
 
 Visual polish

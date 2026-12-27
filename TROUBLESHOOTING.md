@@ -5,7 +5,8 @@ Use **⋯ → Diagnostics** first. For issues, include Prism/Windows versions, d
 | Symptom | Check |
 | --- | --- |
 | Finish setup window | Run Setup from this window or double-click Setup.cmd in the extracted folder. A missing/stale readiness receipt or local Python environment requires setup; copying a virtual environment is unsupported. |
-| Python not found | Install 64-bit Python 3.11–3.14 with launcher; check `py -3 --version` in a fresh terminal. A Store alias alone is not an interpreter. |
+| Python not found | Use Prism 2.4.2 or later: Setup adds a private Python when none is compatible. In 2.4.1 and earlier, install 64-bit Python 3.14 with launcher; 3.15 and later are not supported. |
+| Python could not be downloaded | Allow `api.nuget.org` through your proxy or firewall and rerun Setup, or install 64-bit Python 3.14 with launcher. |
 | Terminal dependency error, or Claude says terminal libraries are missing | Run Setup.cmd in the Prism folder, then refresh. Never copy `.venv` or `vendor` from another machine/Python version. |
 | Access denied | Extract into a writable folder; close Prism before replacing binaries. Avoid Program Files/read-only shares. |
 | Missing .NET | Release ZIP includes .NET. Source builds need the .NET 8 SDK. |
