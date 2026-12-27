@@ -5,7 +5,7 @@ Prism is MIT-licensed. Product names remain their owners' trademarks; no endorse
 | Component | Use | License/source |
 | --- | --- | --- |
 | .NET 8 / WPF | Bundled in release ZIPs | MIT and component notices in `docs/legal/`; [runtime](https://github.com/dotnet/runtime), [WPF](https://github.com/dotnet/wpf) |
-| Python | User-installed, not bundled | [PSF](https://docs.python.org/3/license.html) |
+| Python | User-installed, or downloaded by Setup from nuget.org; not bundled | [PSF](https://docs.python.org/3/license.html) |
 | pywinpty 3.0.5 | Windows pseudo-terminal, installed by Setup | [MIT](https://github.com/andfoy/pywinpty/blob/main/LICENSE.txt) |
 | pyte 0.8.2 | Terminal parser, installed by Setup | [LGPL-3.0-or-later](https://github.com/selectel/pyte/blob/master/LICENSE) |
 | wcwidth 0.9.1 | Unicode widths, installed by Setup | [MIT](https://github.com/jquast/wcwidth/blob/master/LICENSE) |

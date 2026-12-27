@@ -5,20 +5,36 @@ if($PSVersionTable.PSEdition -eq 'Desktop'){$env:PSModulePath=[IO.Path]::Combine
 if($InstallOpenCode -and $SkipOpenCode){throw 'Choose either -InstallOpenCode or -SkipOpenCode.'}
 $prismRoot=$PSScriptRoot
 $python=Join-Path $prismRoot '.venv\Scripts\python.exe'
-if(-not (Test-Path -LiteralPath $python)){
+function Get-CompatiblePython([string]$Command,[string[]]$Selector=@()){
+    # Missing versions are reported on stderr, which Windows PowerShell would otherwise turn into a terminating error.
+    $ErrorActionPreference='Continue'
+    $probeCode="import sys,struct,json; print(json.dumps([sys.executable,sys.version_info[:2],struct.calcsize('P')*8]))"
+    try{
+        $probe=& $Command @Selector -c $probeCode 2>$null
+        if($LASTEXITCODE -ne 0){return}
+        $info=$probe | ConvertFrom-Json
+        if($info[1][0] -eq 3 -and $info[1][1] -ge 11 -and $info[1][1] -le 14 -and $info[2] -eq 64){return $info[0]}
+    }catch{return}
+}
+# A virtual environment stops working when the Python it was created from is removed, so check that it runs.
+if(-not (Test-Path -LiteralPath $python) -or -not (Get-CompatiblePython $python)){
     $candidate=$null
-    foreach($command in @('py','python')){
-        $available=Get-Command $command -ErrorAction SilentlyContinue
-        if(-not $available -or $available.Source -like '*\WindowsApps\*'){continue}
-        $probeCode="import sys,struct,json; print(json.dumps([sys.executable,sys.version_info[:2],struct.calcsize('P')*8]))"
-        $probe=if($command -eq 'py'){& $available.Source -3 -c $probeCode 2>$null}else{& $available.Source -c $probeCode 2>$null}
-        if($LASTEXITCODE -ne 0){continue}
-        try{$info=$probe | ConvertFrom-Json}catch{continue}
-        if($info[1][0] -eq 3 -and $info[1][1] -ge 11 -and $info[1][1] -le 14 -and $info[2] -eq 64){$candidate=$info[0];break}
+    $launcher=Get-Command 'py' -CommandType Application -ErrorAction SilentlyContinue | Where-Object {$_.Source -notlike '*\WindowsApps\*'} | Select-Object -First 1
+    # Ask for each supported version: plain -3 selects only the newest, which may be unsupported.
+    if($launcher){foreach($version in @('-3.14','-3.13','-3.12','-3.11')){$candidate=Get-CompatiblePython $launcher.Source $version;if($candidate){break}}}
+    if(-not $candidate){
+        foreach($available in @(Get-Command 'python' -CommandType Application -All -ErrorAction SilentlyContinue | Where-Object {$_.Source -notlike '*\WindowsApps\*'})){
+            $candidate=Get-CompatiblePython $available.Source;if($candidate){break}
+        }
     }
-    if(-not $candidate){throw 'Install 64-bit Python 3.11-3.14 from python.org (include the Python launcher), then run Setup again.'}
-    & $candidate -m venv (Join-Path $prismRoot '.venv')
-    if($LASTEXITCODE -ne 0){throw 'Could not create the local Python environment. Extract Prism to a writable folder.'}
+    if(-not $candidate){
+        Write-Host 'No compatible Python found. Setup will add a private copy inside this Prism folder.'
+        & (Join-Path $prismRoot 'scripts\install-python.ps1')
+        $candidate=Get-CompatiblePython (Join-Path $prismRoot 'data\tools\python\3.14.11\python.exe')
+        if(-not $candidate){throw 'The private Python runtime could not start. Prism needs 64-bit Windows 10 or 11; security software may also be blocking it.'}
+    }
+    & $candidate -m venv --clear (Join-Path $prismRoot '.venv')
+    if($LASTEXITCODE -ne 0){throw 'Could not create the local Python environment. Close Prism and extract it to a writable folder.'}
 }
 & $python -m pip install --disable-pip-version-check --require-virtualenv -r (Join-Path $prismRoot 'requirements.txt')
 if($LASTEXITCODE -ne 0){throw 'Dependency installation failed. Check your network and retry Setup.'}

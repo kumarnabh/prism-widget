@@ -13,4 +13,4 @@ Use a clean reviewed checkout; no provider sign-in is needed.
 
 The allowlisted assets/prism-dashboard.png is an offline synthetic illustration with example hardware and quotas; inspect it before publication and never replace it with account/device screenshots.
 
-The package includes .NET, not Python. Setup installs Python dependencies locally. No auto-updater/signing certificate is currently provided. CI cannot establish account entitlement or live provider availability.
+The package includes .NET, not Python. Setup installs Python dependencies locally and downloads a private Python when none is compatible. To update that runtime, change the version and both checksums in `scripts/install-python.ps1` and the path in `Setup.ps1`. No auto-updater/signing certificate is currently provided. CI cannot establish account entitlement or live provider availability.

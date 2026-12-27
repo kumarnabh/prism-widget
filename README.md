@@ -44,10 +44,10 @@ Prism is an independent community project, not affiliated with OpenAI, Cursor, A
 
 ## Install
 
-1. Use **Windows 10/11 x64** and install [64-bit Python 3.11–3.14](https://www.python.org/downloads/windows/), including its launcher. Windows 11 is the locally tested platform.
+1. Use **Windows 10/11 x64**. You do not need to install Python: Setup uses an existing 64-bit Python 3.11–3.14, or adds a private copy inside the Prism folder. Windows 11 is the locally tested platform.
 2. Download `Prism-<version>-win-x64.zip` and `SHA256SUMS.txt` from [Releases](https://github.com/kumarnabh/prism-widget/releases/latest). Compare the ZIP hash using `Get-FileHash .\Prism-<version>-win-x64.zip -Algorithm SHA256`.
 3. Extract into a writable folder, such as Documents. Keep the files together. Do not run inside the ZIP or install in Program Files.
-4. Double-click **Setup.cmd**. It creates a local `.venv`, verifies pinned terminal dependencies, and offers OpenCode Console support before launching Prism. If you open Prism.exe first, it shows a setup window. Internet is needed for this first dependency installation.
+4. Double-click **Setup.cmd**. It creates a local `.venv`, verifies pinned terminal dependencies, and offers OpenCode Console support before launching Prism. If you open Prism.exe first, it shows a setup window. Internet is needed for this first installation.
 5. Open **⋯ → Connections** for your accounts. System readings work independently.
 
 The release includes .NET; no SDK or administrator access is needed. Executables are currently **unsigned**. Windows may show an unknown-publisher warning; verify the source and checksum before deciding whether to run it. Windows startup is off by default and can be enabled in Settings. Update checks are manual; downloads never install or replace files automatically.

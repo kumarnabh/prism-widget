@@ -18,6 +18,7 @@ $files=@('Setup.ps1','Setup.cmd','Launch Prism.cmd','Connect Claude CLI.cmd','Co
     'README.md','README.html','LICENSE','PRIVACY.md','SECURITY.md','CONTRIBUTING.md','AUDIT.md','TROUBLESHOOTING.md','CHANGELOG.md','THIRD_PARTY_NOTICES.md')
 foreach($name in $files){Copy-Item -LiteralPath (Join-Path $prismRoot $name) -Destination $stage}
 New-Item -ItemType Directory -Path (Join-Path $stage 'scripts') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $prismRoot 'scripts\install-python.ps1') -Destination (Join-Path $stage 'scripts')
 Copy-Item -LiteralPath (Join-Path $prismRoot 'scripts\install-opencode.ps1') -Destination (Join-Path $stage 'scripts')
 Copy-Item -LiteralPath (Join-Path $prismRoot 'scripts\connect-opencode.ps1') -Destination (Join-Path $stage 'scripts')
 foreach($folder in @('browser-extension','assets','docs\legal')){

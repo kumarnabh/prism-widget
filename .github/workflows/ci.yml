@@ -46,6 +46,21 @@ jobs:
           # Translated secondary views and GitHub/theme exports exceed 60s on hosted VMs.
           # Keep every assertion and a finite deadline; local default is 120s.
           ./scripts/verify-native.ps1 -TimeoutSeconds 180
+      - name: Setup without an installed Python
+        if: matrix.python == '3.14'
+        shell: pwsh
+        run: |
+          $root=Join-Path $env:RUNNER_TEMP 'Prism clean setup'
+          git checkout-index --all --prefix="$($root.Replace('\','/'))/"
+          $env:PATH="$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          if(Get-Command py,python -ErrorAction SilentlyContinue){throw 'This check needs a PATH without Python'}
+          # The second run repairs an environment whose Python no longer starts; the third reuses it.
+          foreach($run in 1..3){
+            if($run -eq 2){Set-Content -LiteralPath "$root\.venv\pyvenv.cfg" 'home = C:\missing-python'}
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root\Setup.ps1" -SkipLaunch -SkipOpenCode
+            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+            if(-not (Select-String -LiteralPath "$root\.venv\pyvenv.cfg" -SimpleMatch 'data\tools\python' -Quiet)){throw 'Setup did not use the private Python'}
+          }
       - name: Self-contained package boundary
         if: matrix.python == '3.14'
         shell: pwsh

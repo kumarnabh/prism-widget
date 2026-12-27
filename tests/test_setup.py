@@ -38,5 +38,19 @@ class InstallerSafetyTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0); self.assertIn('preserved', result.stderr)
             self.assertEqual(binary.read_bytes(), b'owner runtime')
 
+    def test_python_installer_rejects_bad_archive_and_preserves_unknown_runtime(self):
+        with tempfile.TemporaryDirectory(dir=TMP) as folder:
+            root = pathlib.Path(folder); script = root / 'scripts/install-python.ps1'; script.parent.mkdir()
+            shutil.copyfile(ROOT / 'scripts/install-python.ps1', script)
+            archive = root / 'invalid.zip'; archive.write_bytes(b'synthetic invalid archive')
+            result = self.run_installer(script, '-ArchivePath', str(archive))
+            self.assertNotEqual(result.returncode, 0); self.assertIn('checksum mismatch', result.stderr)
+            self.assertFalse((root / 'data').exists())
+            binary = root / 'data/tools/python/3.14.11/python.exe'; binary.parent.mkdir(parents=True)
+            binary.write_bytes(b'owner runtime')
+            result = self.run_installer(script)
+            self.assertNotEqual(result.returncode, 0); self.assertIn('preserved', result.stderr)
+            self.assertEqual(binary.read_bytes(), b'owner runtime')
+
 
 if __name__ == '__main__': unittest.main()
